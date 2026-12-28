@@ -6,10 +6,10 @@
   panel.style='position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:4px;padding:5px;border:1px solid #ffffff25;border-radius:8px;background:#132037d9;font:13px system-ui;color:#e7f4ff;box-shadow:0 2px 12px #0003';
   const routes=[['track','Горное кольцо 2,1 км','KeyF'],['highway','Шоссе 6 км','KeyH'],['yard','Полигон','KeyP'],['desert','Пустыня · рейд 30 км','KeyJ']];
   const buttons=new Map();
-  let isLoading=false,loadStart=0,maxTask=0,steps=0;
+  let isLoading=false,loadStart=0,maxTask=0,steps=0,cancelLoaded=false;
   const loading=document.createElement('div');loading.style='display:none;position:fixed;inset:0;z-index:100;background:#112034f5;color:#fff;align-items:center;justify-content:center;flex-direction:column;gap:14px;font:600 16px system-ui;';loading.setAttribute('role','status');
   const label=document.createElement('div'),detail=document.createElement('div'),bar=document.createElement('progress');bar.style='width:min(360px,75vw);height:16px;accent-color:#7bb7ee';detail.style='font:13px system-ui;color:#b8d5ed';label.textContent='Подготовка пустыни';loading.append(label,bar,detail);document.body.append(loading);
-  function request(route){if(isLoading)return;document.querySelector('#canvas')?.focus();pending=route;window.JoltRadio?.setLoading(true);}
+  function request(route){if(!buttons.has(route))return false;document.querySelector('#canvas')?.focus();pending=route;cancelLoaded=false;if(isLoading)loading.style.display='flex';window.JoltRadio?.setLoading(true);return true;}
   for(const [id,label,code] of routes){
     const button=document.createElement('button');
     button.type='button';button.textContent=label+' · '+code.slice(-1);
@@ -27,19 +27,24 @@
   const keys=Object.fromEntries(routes.map(r=>[r[2],r[0]]));
   window.addEventListener('keydown',e=>{
     if(e.repeat||!keys[e.code]||e.ctrlKey||e.altKey||e.metaKey||e.target.matches?.('input,textarea,select,[contenteditable=true]'))return;
-    if(window.joltPowertrain?.isOpen()||window.JoltLobby?.online()||window.JoltLobby?.inputBlocked())return;
+    if(window.joltPowertrain?.isOpen()||window.JoltLobby)return;
     request(keys[e.code]);e.preventDefault();
   },true);
   window.JoltRoute={request,requestRestore(){restore=true;},
-    consume(){const r=pending;pending=null;return r},
-    loadBegin(){isLoading=true;window.JoltRadio?.setLoading(true);loadStart=performance.now();maxTask=0;steps=0;loading.style.display='flex';label.textContent='Подготовка пустыни';detail.textContent='Загрузка данных…';bar.removeAttribute('value');},
+    consume(){if(isLoading)return null;const r=pending;pending=null;return r},
+    cancel(){pending=null;loading.style.display='none';if(!isLoading)window.JoltRadio?.setLoading(false);else cancelLoaded=true;},
+    busy:()=>isLoading||pending!==null,peek:()=>pending,
+    loadBegin(){isLoading=true;cancelLoaded=false;window.JoltRadio?.setLoading(true);loadStart=performance.now();maxTask=0;steps=0;
+      // In the room UI this is a nonblocking progress toast; cancellation remains reachable.
+      if(window.JoltLobby){Object.assign(loading.style,{inset:'auto',bottom:'16px',left:'50%',transform:'translateX(-50%)',width:'min(440px,92vw)',padding:'12px 16px',border:'1px solid #ffffff30',borderRadius:'10px',pointerEvents:'none',boxSizing:'border-box',gap:'8px',fontSize:'13px'});}
+      loading.style.display='flex';label.textContent='Подготовка пустыни';detail.textContent='Загрузка данных…';bar.removeAttribute('value');},
     loadSample(ms){maxTask=Math.max(maxTask,ms);steps++;},
     loadProgress(o){label.textContent=o.stage;bar.max=o.total;bar.value=o.done;detail.textContent=o.done+' / '+o.total+' · '+((performance.now()-loadStart)/1000).toFixed(1)+' сек.';document.documentElement.dataset.joltLoad=JSON.stringify({...o,steps,maxTask:Math.round(maxTask),ready:false});},
-    loadDone(){isLoading=false;pending='desert';label.textContent='Готово — старт заезда';bar.value=bar.max;document.documentElement.dataset.joltLoad=JSON.stringify({ready:true,steps,maxTask:Math.round(maxTask),elapsed:Math.round(performance.now()-loadStart)});},
-    loadError(e){window.JoltRadio?.setLoading(true);label.textContent='Ошибка подготовки карты';detail.textContent=String(e);const retry=document.createElement('button');retry.textContent='Перезагрузить игру';retry.onclick=()=>location.reload();loading.append(retry);},
+    loadDone(){isLoading=false;if(pending===null&&!cancelLoaded)pending='desert';cancelLoaded=false;loading.style.display='none';if(pending===null)window.JoltRadio?.setLoading(false);label.textContent='Готово — старт заезда';bar.value=bar.max;document.documentElement.dataset.joltLoad=JSON.stringify({ready:true,steps,maxTask:Math.round(maxTask),elapsed:Math.round(performance.now()-loadStart)});},
+    loadError(e){isLoading=false;cancelLoaded=false;if(pending&&pending!=='desert'){loading.style.display='none';return;}pending=null;window.JoltRadio?.setLoading(false);label.textContent='Ошибка подготовки карты';detail.textContent=String(e);if(window.JoltLobby?.routeFailed){loading.style.display='none';window.JoltLobby.routeFailed(String(e));return;}const retry=document.createElement('button');retry.textContent='Перезагрузить игру';retry.onclick=()=>location.reload();loading.append(retry);},
     restore(){const v=restore;restore=false;return v},
     recovery(needed){recovery.style.display=needed?'block':'none';const v=recover;recover=false;return v},
-    update(route){if(route==='desert')loading.style.display='none';restoreButton.style.display='block';if(!isLoading)window.JoltRadio?.setLoading(false);if(route===current)return;current=route;
+    update(route){if(!isLoading&&pending===null){loading.style.display='none';window.JoltRadio?.setLoading(false);}restoreButton.style.display='block';if(route===current)return;current=route;
       for(const [id,b] of buttons){b.style.background=id===route?'#3775ab':'transparent';b.setAttribute('aria-pressed',String(id===route))}
       document.documentElement.dataset.joltRoute=route;
     }

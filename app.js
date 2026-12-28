@@ -14373,10 +14373,12 @@ l_DriveGame_render = $this => {
     const pad=window.JoltGamepad?.sample()||{source:"keyboard"};
     if(pad.menu||window.JoltLobby?.paused()){$this.$acc=0;return;}
     if(pad.restore)window.JoltRoute.requestRestore();
-    if(pad.ferrari)window.JoltVehicleSelect.request("ferrari");
-    if(pad.buggy)window.JoltVehicleSelect.request("buggy");
-    for(const route of ["track","desert","highway","yard"])if(pad[route])window.JoltRoute.request(route);
-    if(pad.physics)document.querySelector("#jolt-native-mode")?.click();
+    if(!window.JoltLobby){
+      if(pad.ferrari)window.JoltVehicleSelect.request("ferrari");
+      if(pad.buggy)window.JoltVehicleSelect.request("buggy");
+      for(const route of ["track","desert","highway","yard"])if(pad[route])window.JoltRoute.request(route);
+      if(pad.physics)document.querySelector("#jolt-native-mode")?.click();
+    }
     if($this.$physics!==null&&window.JoltTestWallRequested){
       window.JoltTestWallRequested=false;const p=$this.$physics;l_DrivePhysics_reset(p,362,-2200,1,0,0);
       for(let i=0;i<100;i++)l_DrivePhysics_step(p,0,0,0,0,0,0);
@@ -15198,7 +15200,7 @@ l_DriveGame_render = $this => {
             window.JoltVehicleSelect.set(vehicleRequest);
             $this.$rivalModels=null;$this.$rivalFrame=[];
             l_DriveGame_applyTuning($this,config,true);$p=$this.$physics;
-            if($this.$desertMode){window.JoltRoute.loadBegin();$this.$desertLoadJob=l_DriveGame_prepareDesertSteps($this);return;}
+            if($this.$desertMode&&(!window.JoltRoute.peek?.()||window.JoltRoute.peek()==='desert')){window.JoltRoute.loadBegin();$this.$desertLoadJob=l_DriveGame_prepareDesertSteps($this);return;}
           }catch(e){console.error("Vehicle switch",e);window.JoltVehicleSelect.reset();}
         }
         const update=window.JoltLive.take($p);
@@ -15228,11 +15230,6 @@ l_DriveGame_render = $this => {
         }
         if(pad.restart&&window.JoltLobby){window.JoltLobby.restart();pad.restart=false;}
         if(pad.restart&&($this.$desertMode||$this.$trackMode))window.JoltRace.request();
-        if(window.JoltRace.take()){
-          $this.$cameraReady=0;
-          if($this.$desertMode){const pos=window.JoltDesert.begin();l_DrivePhysics_reset($p,pos.x,pos.z,pos.y,0,pos.yaw);window.JoltRace.start(jolt,$p.$system.$native_address,$p.$bodies.$native_address,$p.$car.$native_address,$p.$tester.$native_address,true);}
-          else{$this.$highwayMode=0;$this.$trackMode=1;l_DrivePhysics_resetTrack($p);window.JoltRace.start(jolt,$p.$system.$native_address,$p.$bodies.$native_address,$p.$car.$native_address,$p.$tester.$native_address);}
-        }
         {l_DrivePhysics_rotation($p,$this.$rotation6);
           const u=cbgm_Vector3__init_0(0,1,0).$mul($this.$rotation6),pos=$p.$car.$GetPosition(),x=pos.$GetX(),z=pos.$GetZ();
           if(window.JoltRoute.recovery(u.$y<.42&&l_DrivePhysics_speedKmh($p)<28)){
@@ -15252,34 +15249,31 @@ l_DriveGame_render = $this => {
            $this.$desertMode=1;$this.$highwayMode=0;$this.$trackMode=0;
            const pos=window.JoltDesert.begin();l_DrivePhysics_reset($p,pos.x,pos.z,pos.y,0,pos.yaw);window.JoltRace.start(jolt,$p.$system.$native_address,$p.$bodies.$native_address,$p.$car.$native_address,$p.$tester.$native_address,true);$this.$cameraReady=0;
         }else if(routeRequest){$this.$desertMode=0;window.JoltDesert.leave();}
-        if(!routeRequest&&(cbg_Gdx_input.$isKeyJustPressed(34)||cbg_Gdx_input.$isKeyJustPressed(36)||cbg_Gdx_input.$isKeyJustPressed(44)||cbg_Gdx_input.$isKeyJustPressed(48)||cbg_Gdx_input.$isKeyJustPressed(53)||cbg_Gdx_input.$isKeyJustPressed(49))){$this.$desertMode=0;window.JoltDesert.leave();}
+        const legacyRouteKeys=!window.JoltLobby;
+        if(!routeRequest&&legacyRouteKeys&&(cbg_Gdx_input.$isKeyJustPressed(34)||cbg_Gdx_input.$isKeyJustPressed(36)||cbg_Gdx_input.$isKeyJustPressed(44)||cbg_Gdx_input.$isKeyJustPressed(48)||cbg_Gdx_input.$isKeyJustPressed(53)||cbg_Gdx_input.$isKeyJustPressed(49))){$this.$desertMode=0;window.JoltDesert.leave();}
         $this.$environment0=$this.$desertMode?$this.$desertEnvironment:($this.$normalEnvironment||$this.$environment0);
         $this.$camera.$far=$this.$desertMode?2350:250;
-        if (routeRequest==='highway'||(!routeRequest&&cbg_Gdx_input.$isKeyJustPressed(36))) {
+        if (routeRequest==='highway'||(!routeRequest&&legacyRouteKeys&&cbg_Gdx_input.$isKeyJustPressed(36))) {
             $this.$highwayMode=1;$this.$trackMode=0;l_DrivePhysics_reset($p,350,-2850,1,0,0);$this.$cameraReady=0;
         }
-        if (cbg_Gdx_input.$isKeyJustPressed(46)||(pad.restart&&!$this.$desertMode&&!$this.$trackMode)) {
-            window.JoltRace.stop();
-            if ($this.$desertMode){const pos=window.JoltDesert.begin();l_DrivePhysics_reset($p,pos.x,pos.z,pos.y,0,pos.yaw);window.JoltRace.start(jolt,$p.$system.$native_address,$p.$bodies.$native_address,$p.$car.$native_address,$p.$tester.$native_address,true);}
-            else if ($this.$highwayMode)
-                l_DrivePhysics_reset($p,350,-2850,1,0,0);
-            else if ($this.$trackMode)
-                l_DrivePhysics_resetTrack($p);
-            else
-                l_DrivePhysics_reset$default($p, 0.0, 0.0, 0.0, 0.0, 0.0, 31, null);
-            $this.$cameraReady = 0;
-        }
-        if (routeRequest==='track'||(!routeRequest&&cbg_Gdx_input.$isKeyJustPressed(34))) {
+        // R is recovery on the current route, not a race restart.
+        if (cbg_Gdx_input.$isKeyJustPressed(46)&&!window.JoltLobby?.inputBlocked())window.JoltRoute.requestRestore();
+        if (routeRequest==='track'||(!routeRequest&&legacyRouteKeys&&cbg_Gdx_input.$isKeyJustPressed(34))) {
             $this.$highwayMode=0;
             $this.$trackMode = 1;
             l_DrivePhysics_resetTrack($p);
             $this.$cameraReady = 0;
         }
-        if (routeRequest==='yard'||(!routeRequest&&cbg_Gdx_input.$isKeyJustPressed(44))) {
+        if (routeRequest==='yard'||(!routeRequest&&legacyRouteKeys&&cbg_Gdx_input.$isKeyJustPressed(44))) {
             $this.$highwayMode=0;
             $this.$trackMode = 0;
             l_DrivePhysics_reset$default($p, 0.0, 0.0, 0.0, 0.0, 0.0, 31, null);
             $this.$cameraReady = 0;
+        }
+        if(window.JoltRace.take()){
+          $this.$cameraReady=0;
+          if($this.$desertMode){const pos=window.JoltDesert.begin();l_DrivePhysics_reset($p,pos.x,pos.z,pos.y,0,pos.yaw);window.JoltRace.start(jolt,$p.$system.$native_address,$p.$bodies.$native_address,$p.$car.$native_address,$p.$tester.$native_address,true);}
+          else{$this.$highwayMode=0;$this.$trackMode=1;l_DrivePhysics_resetTrack($p);window.JoltRace.start(jolt,$p.$system.$native_address,$p.$bodies.$native_address,$p.$car.$native_address,$p.$tester.$native_address);}
         }
         window.JoltRoute.update($this.$desertMode?'desert':$this.$highwayMode?'highway':$this.$trackMode?'track':'yard');window.JoltRace.route(!!$this.$trackMode,!!$this.$desertMode);
         window.JoltLobby?.afterRoute($this.$desertMode?'desert':$this.$highwayMode?'highway':$this.$trackMode?'track':'yard');
@@ -15288,19 +15282,19 @@ l_DriveGame_render = $this => {
             $this.$cameraMode = ($this.$cameraMode + 1 | 0) % 4 | 0;
             $this.$cameraReady = 0;
         }
-        if (cbg_Gdx_input.$isKeyJustPressed(48)) {
+        if (legacyRouteKeys&&cbg_Gdx_input.$isKeyJustPressed(48)) {
             $this.$highwayMode=0;
             $this.$trackMode = 0;
             l_DrivePhysics_reset$default($p, 0.0, 19.0, 3.0, 0.0, 0.0, 24, null);
             $this.$cameraReady = 0;
         }
-        if (cbg_Gdx_input.$isKeyJustPressed(53)) {
+        if (legacyRouteKeys&&cbg_Gdx_input.$isKeyJustPressed(53)) {
             $this.$highwayMode=0;
             $this.$trackMode = 0;
             l_DrivePhysics_reset$default($p, (-20.0), (-20.0), 4.0, 0.0, 0.0, 24, null);
             $this.$cameraReady = 0;
         }
-        if (cbg_Gdx_input.$isKeyJustPressed(49)) {
+        if (legacyRouteKeys&&cbg_Gdx_input.$isKeyJustPressed(49)) {
             $this.$highwayMode=0;
             $this.$trackMode = 0;
             l_DrivePhysics_reset$default($p, (-20.0), (-20.0), 1.0, 3.1415927410125732, 0.0, 16, null);
@@ -15378,7 +15372,7 @@ l_DriveGame_render = $this => {
         if(!$this.$desertMode&&window.JoltRoute.restore()){
           const pos=$this.$position15;
           if($this.$highwayMode){const f=cbgm_Vector3__init_0(0,0,1).$mul($this.$rotation6);l_DrivePhysics_reset($p,350,Math.max(-2960,Math.min(2960,pos.$z)),1.15,0,f.$z>=0?0:Math.PI);}
-          else if($this.$trackMode){const track=window.JoltTerrain;let best=0,d=Infinity;for(let i=0;i<track.points.length;i++){const a=track.points[i],q=(a[0]-pos.$x)**2+(a[1]-pos.$z)**2;if(q<d){best=i;d=q}}const a=track.offset(best,0,1.15),f=track.heading(best);l_DrivePhysics_reset($p,a[0],a[2],a[1],0,Math.atan2(f[0],f[1]));}
+          else if($this.$trackMode){const track=window.JoltTerrain;let best=window.JoltRace?.trackRecoveryIndex?.();if(best===null||best===undefined){best=0;let d=Infinity;for(let i=0;i<track.points.length;i++){const a=track.points[i],q=(a[0]-pos.$x)**2+(a[1]-pos.$z)**2;if(q<d){best=i;d=q}}}const a=track.offset(best,0,1.15),f=track.heading(best);l_DrivePhysics_reset($p,a[0],a[2],a[1],0,Math.atan2(f[0],f[1]));}
           else l_DrivePhysics_reset($p,0,-18,1.15,0,0);
           $this.$cameraReady=0;l_DrivePhysics_position($p,$this.$position15);l_DrivePhysics_rotation($p,$this.$rotation6);
         }
@@ -15388,8 +15382,9 @@ l_DriveGame_render = $this => {
           if(reset){l_DrivePhysics_reset($p,reset.x,reset.z,reset.y,0,reset.yaw);$this.$cameraReady=0;l_DrivePhysics_position($p,$this.$position15);l_DrivePhysics_rotation($p,$this.$rotation6);}
         }
         if ($this.$position15.$y < (-15.0)) {
-            if ($this.$trackMode)
-                l_DrivePhysics_resetTrack($p);
+            if ($this.$trackMode){const track=window.JoltTerrain,index=window.JoltRace?.trackRecoveryIndex?.();if(index===null||index===undefined)l_DrivePhysics_resetTrack($p);else{const a=track.offset(index,0,1.15),f=track.heading(index);l_DrivePhysics_reset($p,a[0],a[2],a[1],0,Math.atan2(f[0],f[1]));}}
+            else if($this.$highwayMode)
+                l_DrivePhysics_reset($p,350,Math.max(-2960,Math.min(2960,$this.$position15.$z)),1.15,0,0);
             else
                 l_DrivePhysics_reset$default($p, 0.0, 0.0, 0.0, 0.0, 0.0, 31, null);
             $this.$cameraReady = 0;

@@ -83,7 +83,9 @@
  }
  function peer(id,initiator){
    supported();const pc=new RTCPeerConnection({iceServers:turn?[STUN,{urls:'stun:'+TURN_HOST},turn]:[STUN],iceCandidatePoolSize:0});
-   const p={id,pc,control:null,state:null,disconnectTimer:null};peers.set(id,p);
+   const p={id,pc,control:null,state:null,disconnectTimer:null,iceErrors:new Set()};peers.set(id,p);
+   // Keep diagnostic codes, not candidate addresses, SDP or temporary credentials.
+   pc.onicecandidateerror=e=>{const protocol=String(e.url||'').split(':')[0];const code=Number(e.errorCode);if(['stun','turn','turns'].includes(protocol)&&Number.isInteger(code)&&p.iceErrors.size<8)p.iceErrors.add(protocol+' '+code);};
    const change=()=>{
      if(peers.get(id)!==p)return;
      const c=pc.connectionState,ice=pc.iceConnectionState;
@@ -104,17 +106,21 @@
    };
    return p;
  }
+ function encodePeer(type,id,p,shareTurn=true){
+   try{return encode(type,id,p.pc.localDescription,shareTurn)}
+   catch(e){if(!/^a=candidate:/m.test(p.pc.localDescription?.sdp||'')&&p.iceErrors?.size)throw new Error(e.message+' ICE: '+[...p.iceErrors].join(', ')+'.');throw e}
+ }
  function verifyCurrent(id,p,seq){if(sequence!==seq||peers.get(id)!==p)throw new Error('Комната уже закрыта');}
  async function createOffer(options={}){
    supported();if(role!=='host')throw new Error('Сначала создайте комнату');
    if(peers.size>=MAX_GUESTS)throw new Error('В комнате уже максимум игроков/приглашений');
    const id=makeId(),seq=sequence;let p;
-   try{p=peer(id,true);report('Создание приглашения…');await p.pc.setLocalDescription(await p.pc.createOffer());await gather(p.pc);verifyCurrent(id,p,seq);const token=encode('offer',id,p.pc.localDescription,options.shareTurn!==false);report('Приглашение готово. Отправьте его участнику и вставьте ответ.');return token;}
+   try{p=peer(id,true);report('Создание приглашения…');await p.pc.setLocalDescription(await p.pc.createOffer());await gather(p.pc);verifyCurrent(id,p,seq);const token=encodePeer('offer',id,p,options.shareTurn!==false);report('Приглашение готово. Отправьте его участнику и вставьте ответ.');return token;}
    catch(e){if(p)drop(id,p,'Приглашение не создано');throw e;}
  }
  async function acceptOffer(token,ownTurn=null){
    supported();const offer=decode(token,'offer');close();role='guest';localId=offer.id;turn=ownTurn?cleanTurn(ownTurn):(offer.turn||null);const seq=sequence;let p;
-   try{p=peer('host',false);report('Подготовка ответа…');await p.pc.setRemoteDescription({type:'offer',sdp:offer.sdp});await p.pc.setLocalDescription(await p.pc.createAnswer());await gather(p.pc);verifyCurrent('host',p,seq);const answer=encode('answer',offer.id,p.pc.localDescription);report('Ответ готов. Отправьте его организатору комнаты.');return answer;}
+   try{p=peer('host',false);report('Подготовка ответа…');await p.pc.setRemoteDescription({type:'offer',sdp:offer.sdp});await p.pc.setLocalDescription(await p.pc.createAnswer());await gather(p.pc);verifyCurrent('host',p,seq);const answer=encodePeer('answer',offer.id,p);report('Ответ готов. Отправьте его организатору комнаты.');return answer;}
    catch(e){if(p)drop('host',p,'Не удалось подготовить ответ');if(seq===sequence)close();throw e;}
  }
  async function acceptAnswer(token){

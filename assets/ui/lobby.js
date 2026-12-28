@@ -12,7 +12,9 @@ const clean=(x={})=>({route:routes.some(a=>a[0]===x.route)?x.route:configDefault
 let config=configDefault;try{config=clean(JSON.parse(localStorage.getItem('jolt-room-settings')||'{}'))}catch{}
 let slots=[];
 let mode='solo',screen='home',active=false,round='',phase='idle',localReady=false,raceRequested=false,ready=new Set(),localProgress=0,localFinish=null,netSeq=0,lastSentAt=0,selected=0,navPrev=0,settings=false,connectedBefore=0;
-const remotes=new Map(),seqs=new Map(),colors=[[.92,.31,.16],[.27,.83,.68],[.65,.42,.95],[.94,.76,.25]];
+let launching=false,actionEpoch=0,prepareTimer=0,prepareSince=0,finishShown=false,standings=[],settingsReturn='home';
+const mounted=[];
+const remotes=new Map(),seqs=new Map(),colors=[[.92,.31,.16],[.27,.83,.68],[.65,.42,.95],[.94,.76,.25],[.25,.62,.94],[.93,.44,.74],[.85,.88,.92]];
 const root=document.createElement('section');root.id='jolt-lobby';root.setAttribute('role','dialog');root.setAttribute('aria-label','Главное меню игры');
 const menu=document.createElement('button');menu.id='jolt-menu-btn';menu.textContent='☰  Меню';menu.onclick=()=>toggle();
 const online=document.createElement('aside');online.id='jolt-online-hud';online.hidden=true;
@@ -26,18 +28,48 @@ const isHost=()=>status().role==='host',isGuest=()=>status().role==='guest';
 const connected=()=>status().peers?.filter(p=>p.connected).map(p=>p.id)||[];
 const isRace=()=>['track','desert'].includes(config.route);
 const showAudio=(paused)=>{window.JoltAudio?.setPaused(paused);window.JoltRadio?.setPaused(paused);};
-function setScreen(s){screen=s;root.hidden=s==='play';menu.hidden=s!=='play';document.body.classList.toggle('jolt-online',mode==='online'&&active);document.documentElement.dataset.joltLobby=JSON.stringify({screen,mode,phase,config});online.hidden=!(mode==='online'&&active);showAudio(s!=='play');if(s==='play')document.querySelector('#canvas')?.focus();else render()}
-function goHome(){window.JoltSignal?.close();net()?.close();active=false;mode='solo';phase='idle';remotes.clear();seqs.clear();window.JoltRace?.stop();setScreen('home')}
-function toggle(){if(screen==='play'){settings=false;document.body.classList.remove('jolt-show-settings');setScreen('pause')}else if(screen==='pause')setScreen('play');else if(screen==='room'||screen==='connect'||screen==='prepare')goHome()}
+function clearPrepare(){clearInterval(prepareTimer);prepareTimer=0}
+function restoreSettings(){for(const [node,parent,next] of mounted.splice(0))if(parent)parent.insertBefore(node,next?.parentNode===parent?next:null)}
+function mountSetting(id,target){const node=document.getElementById(id);if(!node)return;mounted.push([node,node.parentNode,node.nextSibling]);target.append(node);}
+function resetRound(){clearPrepare();window.JoltRoute?.cancel?.();window.JoltWorldEvents?.reset();active=false;phase='idle';round='';ready.clear();remotes.clear();seqs.clear();standings=[];finishShown=false;localReady=false;window.JoltRace?.stop();}
+const setSettings=()=>{settingsReturn=screen;setScreen('settings')};
+const canStart=()=>!launching&&!busy&&(mode==='solo'||isHost()&&(!window.JoltSignal?.state().room||window.JoltSignal.state().room.members.length-1===status().connectedCount));
+function prepareStatus(){
+ const d=root.querySelector('#jolt-prepare-status');if(!d)return;
+ const elapsed=Math.max(0,Math.floor((performance.now()-prepareSince)/1000));
+ const count=localReady?1:0,expected=mode==='online'&&isHost()?connected().length+1:mode==='online'?slots.length+1:1;
+ d.textContent=localReady?(mode==='online'?(isHost()?'Готовы '+(ready.size+count)+' / '+expected:'Трасса готова · ждём организатора'):'Трасса готова'):'Загрузка карты и машины…';
+ d.textContent+=' · '+elapsed+' сек';
+ if(elapsed>=90)d.textContent+=' · загрузка затянулась. Можно вернуться в комнату без обновления страницы.';
+}
+function setScreen(s){
+ restoreSettings();screen=s;selected=0;navPrev=0;root.hidden=s==='play';menu.hidden=s!=='play';document.body.classList.toggle('jolt-online',mode==='online'&&active);document.body.classList.toggle('jolt-settings',s==='settings');document.documentElement.dataset.joltLobby=JSON.stringify({screen,mode,phase,config});online.hidden=!(mode==='online'&&active);showAudio(s!=='play');
+ if(s==='play')document.querySelector('#canvas')?.focus();else render();
+}
+function goHome(){actionEpoch++;launching=false;busy=false;mode='solo';resetRound();window.JoltSignal?.close();net()?.close();notice='';setScreen('home')}
+async function leaveToBrowser(message='Комната покинута'){
+ if(busy)return;actionEpoch++;launching=false;resetRound();busy=true;notice=message;setScreen('connect');
+ try{const sig=window.JoltSignal;if(sig?.leaveRoom)await sig.leaveRoom();else{await sig?.close();net()?.close();}}
+ finally{busy=false;if(mode==='online'){notice=message;setScreen('connect');}}
+}
+function toggle(){
+ if(busy||launching)return;
+ if(screen==='play'){settings=false;document.body.classList.remove('jolt-show-settings');setScreen('pause')}
+ else if(screen==='pause'||screen==='finish')setScreen('play');
+ else if(screen==='settings')setScreen(settingsReturn);
+ else if(screen==='room'){if(mode==='online')leaveToBrowser();else goHome()}
+ else if(screen==='connect')goHome();
+ // Loading is cancellable only through its explicit button, not an accidental gamepad press.
+}
 let tokenText='',answerText='',notice='',busy=false,turnText='',turnConfigured=false;
 function setStatus(text){notice=text;const n=root.querySelector('.connection');if(n)n.textContent=text}
 function copy(s){if(!s){setStatus('Сначала создай код');return}if(!navigator.clipboard){setStatus('Выдели и скопируй код вручную');return}navigator.clipboard.writeText(s).then(()=>setStatus('Код скопирован')).catch(()=>{setStatus('Выдели и скопируй код вручную')})}
 function editToken(field,assign){field.oninput=()=>assign(field.value);field.addEventListener('paste',e=>{const t=e.clipboardData?.getData('text/plain');if(t){e.preventDefault();field.value=t.trim();assign(field.value)}});return btn('Вставить из буфера',async()=>{try{field.value=(await navigator.clipboard.readText()).trim();assign(field.value);setStatus('Код вставлен')}catch{field.focus();setStatus('Вставь код через Ctrl+V')}})}
 // The game input listener must never consume editing shortcuts inside a lobby form.
 for(const type of ['keydown','keyup','keypress'])window.addEventListener(type,e=>{if(e.target?.matches?.('#jolt-lobby textarea, #jolt-lobby select, #jolt-lobby input'))e.stopImmediatePropagation()},true);
-async function run(fn){if(busy)return;busy=true;setStatus('Устанавливаю соединение…');try{await fn()}catch(err){setStatus('Соединение: '+(err?.message||String(err)))}finally{busy=false}}
+async function run(fn){if(busy)return;busy=true;const generation=actionEpoch;setStatus('Подождите…');render();try{await fn()}catch(err){if(generation===actionEpoch)setStatus(err?.message||String(err))}finally{if(generation===actionEpoch){busy=false;if(screen!=='play')render()}}}
 function syncRoom(){if(isHost()){net()?.broadcast({type:'room',config});window.JoltSignal?.update(config).catch(e=>setStatus(e.message))}}
-function openRoom(t){mode=t;screen=t==='solo'?'room':'connect';tokenText=answerText=notice=turnText='';turnConfigured=false;render();showAudio(true)}
+function openRoom(t){mode=t;tokenText=answerText=notice=turnText='';turnConfigured=false;setScreen(t==='solo'?'room':'connect')}
 function manualNetworkBox(box){
  const state=status(),n=state.connectedCount||0;
  box.append(el('h2','Подключение P2P'),el('p',state.role==='host'?'Ты организатор комнаты.':'Приглашение для подключения без игрового VPS.'));
@@ -54,67 +86,150 @@ function manualNetworkBox(box){
 }
 
 let username='';try{username=localStorage.getItem('jolt-player-name')||''}catch{}
+const routeName=id=>routes.find(x=>x[0]===id)?.[1]||id;
+const nameFrom=(choices,id)=>choices.find(x=>x[0]===id)?.[1]||id;
+function statusLine(box,txt=notice){const line=el('div',txt||'','connection');line.setAttribute('role','status');box.append(line);return line}
+function actions(box){const row=el('div',undefined,'actions');box.append(row);return row;}
+function disableWhileBusy(button){button.disabled=busy||launching;return button}
 function networkBox(box){
  const sig=window.JoltSignal;if(!sig)return manualNetworkBox(box);
  const st=sig.state(),room=st.room;
- box.append(el('h2','Комнаты онлайн'));
  if(!st.user){
-   box.append(el('p','Введи имя игрока, чтобы создать комнату или присоединиться к другой.'));
-   const f=el('input');f.type='text';f.maxLength=24;f.value=username;f.placeholder='Твоё имя';f.setAttribute('aria-label','Имя игрока');f.style='display:block;width:100%;margin-bottom:12px;padding:12px;border:1px solid #53656e;border-radius:8px;background:#25343b;color:white;font:16px system-ui';f.oninput=()=>username=f.value;
-   const enter=()=>run(async()=>{if(username.trim().length<2)throw Error('Введи имя от 2 символов');await sig.login(username.trim());try{localStorage.setItem('jolt-player-name',username.trim())}catch{};notice='Выбери комнату';render()});
-   f.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();enter()}});box.append(f,btn('Продолжить',enter,'primary'));
+   box.append(el('h2','Имя игрока'),el('p','Введи ник, чтобы открыть список комнат.'));
+   const f=el('input');f.type='text';f.maxLength=24;f.value=username;f.placeholder='Например, vonabe';f.setAttribute('aria-label','Имя игрока');f.className='nickname';f.autocomplete='nickname';f.disabled=busy;f.oninput=()=>username=f.value;
+   const enter=()=>run(async()=>{if(username.trim().length<2)throw Error('Введи имя от 2 символов');const generation=actionEpoch;await sig.login(username.trim());if(generation!==actionEpoch)return;try{localStorage.setItem('jolt-player-name',username.trim())}catch{};notice='Выбери комнату';setScreen('connect')});
+   f.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();enter()}});box.append(f);actions(box).append(disableWhileBusy(btn('Назад',goHome)),disableWhileBusy(btn('Продолжить',enter,'primary')));
  }else if(!room){
-   box.append(el('p','Игрок: '+st.user.name),btn('Создать комнату',()=>run(async()=>{await sig.create(config);notice='Комната открыта. Другие игроки могут войти.';setScreen('room')}),'primary'));
+   const head=el('div',undefined,'room-list-head');const caption=el('div');caption.append(el('h2','Открытые комнаты'),el('p','Ты: '+st.user.name));head.append(caption,disableWhileBusy(btn('Создать комнату',()=>run(async()=>{const generation=actionEpoch;await sig.create(config);if(generation!==actionEpoch)return;notice='Комната открыта. Другие игроки могут войти.';setScreen('room')}),'primary')));box.append(head);
    const list=el('div',undefined,'room-list');
-   if(!st.rooms.length)list.append(el('p','Открытых комнат пока нет. Создай свою.'));
-   for(const r of st.rooms){const item=el('div',undefined,'room-entry');item.style='display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #43515a;padding:12px 0';let info=el('div');info.append(el('strong',r.name),el('div',r.host.name+' · '+r.count+'/'+r.capacity+' · '+(routes.find(x=>x[0]===r.config.route)?.[1]||r.config.route)));info.lastChild.style='font-size:13px;color:#b4c1c7';let join=btn(r.running?'Заезд идёт':'Войти',()=>run(async()=>{const chosen=await sig.join(r.id);config=clean(chosen.config);setScreen('room')}));join.disabled=r.running||r.count>=r.capacity;item.append(info,join);list.append(item)}
-   box.append(list,btn('Обновить список',()=>run(async()=>{await sig.refresh();render()})));
+   if(!st.rooms.length){const empty=el('div',undefined,'empty');empty.append(el('strong','Пока нет открытых комнат'),el('p','Создай свою комнату — можно сразу поехать с ботами.'));list.append(empty);}
+   for(const r of st.rooms){const item=el('div',undefined,'room-entry');let info=el('div');info.append(el('strong',r.name),el('span',routeName(r.config.route)+' · '+r.count+'/'+r.capacity+' игроков','small'));let join=btn(r.running?'Заезд идёт':r.count>=r.capacity?'Заполнена':'Войти',()=>run(async()=>{const generation=actionEpoch,chosen=await sig.join(r.id);if(generation!==actionEpoch)return;config=clean(chosen.config);notice='Подключение к организатору…';setScreen('room')}),'secondary');join.disabled=busy||r.running||r.count>=r.capacity;item.append(info,join);list.append(item)}
+   box.append(list);actions(box).append(disableWhileBusy(btn('Назад',goHome)),disableWhileBusy(btn('Обновить список',()=>run(async()=>{await sig.refresh();notice='Список обновлён'}))));
  }else{
-   box.append(el('h2',room.name),el('p',room.members.length+'/'+room.capacity+' игроков · '+(st.host?'Ты организатор':'Организатор: '+room.host.name)));
-   const list=el('div');
-   for(const m of room.members){const line=el('div',m.name+(m.id===room.host.id?' · организатор':m.id===st.user.id?' · ты':''));line.style='padding:8px 0;border-top:1px solid #45535c';list.append(line)}
-   box.append(list,el('div','P2P подключено: '+status().connectedCount+' · TURN используется автоматически при необходимости.','notice'));
-   if(!st.host)box.append(el('p','Настройки гонки и старт выбирает организатор.'));
+   const count=st.host?1+status().connectedCount:status().connectedCount?room.members.length:1;
+   box.append(el('h2',room.name),el('p','Игроков: '+room.members.length+' / '+room.capacity+' · '+(st.host?'Ты организатор':'Организатор: '+room.host.name)));
+   const list=el('div',undefined,'roster');
+   for(const m of room.members){const line=el('div',undefined,'member');const name=el('strong',m.name+(m.id===st.user.id?' · ты':''));const info=sig.connectionFor?.(m.id)||'unknown';let state=info==='self'?'Ты':info==='ready'?'Подключён':info==='waiting'?'Подключается':'В комнате';if(m.id===room.host.id)state+=' · хост';line.append(name,el('span',state,info==='ready'||info==='self'?'chip good':'chip'));list.append(line)}
+   box.append(list,el('div',st.host?'Подключено '+count+' из '+room.members.length+' · WebRTC':'Связь с хостом: '+(status().connectedCount?'установлена':'подключение…'),'notice'));
+   if(!st.host)box.append(el('p','Организатор выберет трассу и начнёт заезд для всех.'));
  }
- box.append(el('div',notice||st.notice||'Подключение без обмена кодами','connection'));
+ statusLine(box,notice||st.notice);
 }
+function displayRows(box){
+ if(!box)return;box.replaceChildren();
+ const sorted=[...standings].sort((a,b)=>(a.finish??Infinity)-(b.finish??Infinity)||b.progress-a.progress||a.name.localeCompare(b.name));
+ for(let i=0;i<sorted.length;i++){const r=sorted[i],line=el('div',undefined,'result-row');const rank=el('span',String(i+1),'rank');const name=el('strong',r.name+(r.me?' · ты':''));const time=r.finish==null?'На трассе':formatTime(r.finish);line.append(rank,name,el('span',time,r.finish==null?'chip':'chip good'));box.append(line);}
+}
+function formatTime(v){const t=Math.max(0,Number(v)||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+'.'+Math.floor((t%1)*10)}
 function render(){
- root.replaceChildren();let wrap=el('div',undefined,'shell');root.append(wrap);let brand=el('div',undefined,'brand');brand.append(el('span','JOLT DRIVE LAB'),el('small','RACING / 0.88'));wrap.append(brand);
- if(screen==='home'){wrap.append(el('h1','Выбери режим'),el('p','Свободная дорога. Твоя машина. Твои правила.'));const choices=el('div',undefined,'choices');
-  for(const [id,title,sub,tag] of [['solo','Одиночная игра','Свободная езда или гонка против ботов.','ОФЛАЙН'],['online','Сетевая игра','Создай комнату или подключись к другу.','P2P / WEBRTC']]){let b=btn('',()=>openRoom(id),'mode');b.append(el('span',tag,'tag'),el('strong',title),el('span',sub));choices.append(b)}wrap.append(choices);return
+ restoreSettings();root.replaceChildren();let wrap=el('div',undefined,'shell');root.append(wrap);
+ let brand=el('div',undefined,'brand');brand.append(el('span','DESERT ROSE · DRIVE LAB'),el('small','RACING / 0.89'));wrap.append(brand);
+ if(screen==='home'){
+   wrap.append(el('h1','Выбери режим'),el('p','Свободная дорога. Твоя машина. Твои правила.'));
+   const choices=el('div',undefined,'choices');
+   for(const [id,title,sub,tag] of [['solo','Одиночная игра','Свободная езда или гонка против ботов.','ОФЛАЙН'],['online','Сетевая игра','Создай комнату или подключись к другу.','ОНЛАЙН']]){let b=btn('',()=>openRoom(id),'mode');b.append(el('span',tag,'tag'),el('strong',title),el('span',sub));choices.append(b)}
+   wrap.append(choices);actions(wrap).append(btn('Управление и звук',setSettings,'quiet'));return;
  }
- if(screen==='pause'){wrap.classList.add('narrow');wrap.append(el('h1','Пауза'),el('p','Текущий заезд'));let a=el('div',undefined,'actions');a.append(btn('Продолжить',()=>setScreen('play'),'primary'),btn('Перезапустить заезд',()=>restart()),btn(mode==='online'&&isHost()?'Вернуться в лобби':'Настройки комнаты',()=>openNextLobby()),btn('Управление и звук',()=>{settings=true;document.body.classList.add('jolt-show-settings');setScreen('play')}),btn('Главное меню',goHome));wrap.append(a);return}
- if(screen==='prepare'){wrap.classList.add('narrow');wrap.append(el('h1','Подготовка заезда'),el('p',notice||'Загружаем трассу и автомобили…'),el('div','Участники готовы: '+(ready.size+(localReady?1:0)),'notice'),btn('Отменить и выйти',goHome));return}
- wrap.append(el('h1',mode==='solo'?'Одиночная комната':'Сетевая комната'),el('p',mode==='solo'?'Настрой заезд перед стартом.':'Сначала подключи участников, затем запускай общий заезд.'));
+ if(screen==='connect'){
+   wrap.append(el('h1','Сетевая игра'),el('p','Вход по имени, без кодов и паролей.'));
+   let panel=el('div',undefined,'panel');if(!window.JoltSignal?.state().user)wrap.classList.add('narrow');wrap.append(panel);networkBox(panel);return;
+ }
+ if(screen==='settings'){
+   wrap.classList.add('narrow');wrap.append(el('h1','Настройки'));
+   let panel=el('div',undefined,'panel settings-panel');wrap.append(panel);
+   const sound=el('section',undefined,'settings-card');sound.append(el('h2','Звук и музыка'));mountSetting('jolt-volume',sound);mountSetting('jolt-radio',sound);panel.append(sound);
+   const controls=el('section',undefined,'settings-card');controls.append(el('h2','Управление'),el('p','WASD / RT, LT — вождение · Space / A — ручник · C / RB — камера · R, G / X — возврат на маршрут · Esc / Start — меню.'));
+   if(window.JoltHaptics){const vibration=btn('Вибрация: '+(window.JoltHaptics.enabled()?'вкл.':'выкл.'),()=>{const on=window.JoltHaptics.setEnabled(!window.JoltHaptics.enabled());vibration.textContent='Вибрация: '+(on?'вкл.':'выкл.')});controls.append(vibration)}
+   mountSetting('powertrain-open',controls);mountSetting('jolt-live-status',controls);mountSetting('jolt-debug',controls);panel.append(controls);actions(wrap).append(btn('Назад',()=>setScreen(settingsReturn),'primary'));return;
+ }
+ if(screen==='pause'){
+   wrap.classList.add('narrow');wrap.append(el('h1',mode==='online'?'Меню заезда':'Пауза'),el('p',mode==='online'?'Соперники продолжают ехать, пока меню открыто.':'Текущий заезд остановлен.'));
+   let a=actions(wrap);a.append(btn('Продолжить',()=>setScreen('play'),'primary'));
+   if(mode==='solo'||isHost())a.append(disableWhileBusy(btn(mode==='online'?'Перезапустить для всех':'Перезапустить заезд',restart)),disableWhileBusy(btn(mode==='online'?'Вернуться в лобби':'Настроить новый заезд',openNextLobby)));
+   if(finishShown)a.append(btn('Результаты',()=>setScreen('finish')));
+   a.append(btn('Управление и звук',setSettings),btn('Вернуть машину на маршрут',()=>{window.JoltRoute?.requestRestore();setScreen('play')}),btn(mode==='online'?'Выйти из комнаты':'Главное меню',mode==='online'?()=>leaveToBrowser():goHome,'quiet'));return;
+ }
+ if(screen==='finish'){
+   wrap.classList.add('narrow');wrap.append(el('h1','Финиш'),el('p',mode==='online'?'Результаты обновляются по мере финиша игроков.':'Результаты заезда.'));
+   const rows=el('div',undefined,'panel results');rows.id='jolt-finish-rows';wrap.append(rows);displayRows(rows);
+   const a=actions(wrap);
+   if(mode==='solo'||isHost())a.append(disableWhileBusy(btn(mode==='online'?'Ещё заезд для всех':'Ещё заезд',restart,'primary')),disableWhileBusy(btn('Вернуться к настройкам',openNextLobby)));
+   else wrap.append(el('p','Ждём нового заезда от организатора. Ничего перезагружать не нужно.','notice'));
+   a.append(btn('Смотреть дальше',()=>setScreen('play')),btn(mode==='online'?'Выйти из комнаты':'Главное меню',mode==='online'?()=>leaveToBrowser():goHome,'quiet'));return;
+ }
+ if(screen==='prepare'){
+   wrap.classList.add('narrow');wrap.append(el('h1','Подготовка заезда'),el('p',routeName(config.route)+' · '+nameFrom(cars,config.car)));
+   const status=el('div',undefined,'notice');status.id='jolt-prepare-status';wrap.append(status);prepareStatus();let row=actions(wrap);row.append(btn(mode==='online'&&!isHost()?'Выйти из комнаты':'Отменить и вернуться',mode==='online'&&!isHost()?()=>leaveToBrowser('Подключение отменено'):openNextLobby));return;
+ }
+ wrap.append(el('h1',mode==='solo'?'Одиночная игра':'Сетевая комната'),el('p',mode==='solo'?'Настрой заезд перед стартом.':isHost()?'Выбери условия заезда. Можно стартовать и одному.':'Следующий заезд запустит организатор.'));
  const room=el('div',undefined,'room'),left=el('div',undefined,'panel'),right=el('div',undefined,'panel');room.append(left,right);wrap.append(room);
- left.append(el('h2','Настройки заезда'));let f=el('div',undefined,'form'),disable=mode==='online'&&!isHost();f.append(options('Карта',routes,'route',disable),options('Автомобиль',cars,'car',disable),options('Физика',phy,'physics',disable),options('Соперники (боты)',Array.from({length:8},(_,i)=>[String(i),i?String(i):'0 · без ботов']),'bots',disable||!isRace()),options('Сложность',levels,'difficulty',disable||!isRace()||!config.bots));left.append(f);
- const a=el('div',undefined,'actions');a.append(btn('Назад',active?()=>setScreen('pause'):goHome));let start=btn(active?'Перезапустить':'Начать заезд',()=>mode==='online'?hostLaunch():launch(config,'solo-'+Date.now()),'primary');start.id='jolt-room-start';start.disabled=disable||mode==='online'&&!!window.JoltSignal?.state().room&&(window.JoltSignal.state().room.members.length-1!==status().connectedCount);a.append(start);left.append(a);
- if(!isRace())left.append(el('p','На шоссе и полигоне доступны свободные заезды без ботов.'));
- if(mode==='online')networkBox(right);else{right.append(el('h2','Правила'),el('p','Выбирай любую из двух машин. Настройки сохраняются между запусками.'),el('div','WASD / геймпад — вождение\nC / RB — камера\nG / X — возврат на маршрут\nEsc / Start — меню','notice'));}
+ left.append(el('h2','Настройки заезда'));
+ const editable=mode==='solo'||isHost(),f=el('div',undefined,'form');
+ if(editable)f.append(options('Карта',routes,'route',busy||launching),options('Автомобиль',cars,'car',busy||launching),options('Физика',phy,'physics',busy||launching),options('Соперники (боты)',Array.from({length:8},(_,i)=>[String(i),i?String(i):'0 · без ботов']),'bots',busy||launching||!isRace()),options('Сложность',levels,'difficulty',busy||launching||!isRace()||!config.bots));
+ else for(const [title,value] of [['Карта',routeName(config.route)],['Автомобиль',nameFrom(cars,config.car)],['Физика',nameFrom(phy,config.physics)],['Боты',isRace()?String(config.bots):'—'],['Сложность',nameFrom(levels,config.difficulty)]]){const field=el('div',undefined,'readonly');field.append(el('span',title),el('strong',value));f.append(field)}
+ left.append(f);
+ const a=actions(left);
+ if(editable){let start=btn(isRace()?'Начать заезд':'Начать свободную езду',()=>mode==='online'?hostLaunch():launch(config,'solo-'+Date.now()),'primary');start.id='jolt-room-start';start.disabled=!canStart();a.append(start)}
+ else left.append(el('div',status().connectedCount?'Готов к старту · ждём организатора':'Подключаемся к хосту…','notice'));
+ a.append(disableWhileBusy(btn('Назад',mode==='online'?()=>leaveToBrowser():goHome,'quiet')));
+ if(!isRace())left.append(el('p','На этой карте свободная езда без ботов.'));
+ if(mode==='online')networkBox(right);else{right.append(el('h2','Управление'),el('div','WASD / геймпад — вождение\nC / RB — камера\nR, G / X — возврат на маршрут\nEsc / Start — меню','notice'));actions(right).append(btn('Управление и звук',setSettings,'quiet'));statusLine(right,notice);}
 }
 function launch(cfg,id,players=[]){
- slots=Array.isArray(players)?players.slice(0,4):[];
- config=clean(cfg);save();round=id;phase='prepare';localReady=false;raceRequested=false;ready.clear();remotes.clear();seqs.clear();localProgress=0;localFinish=null;netSeq=0;lastSentAt=0;active=true;notice='Подготавливаем карту…';setScreen('prepare');
+ clearPrepare();window.JoltWorldEvents?.reset(id,mode==='online'?(isHost()?'host':'guest'):'none',data=>phase==='running'&&net()?.broadcast(data));
+ slots=Array.isArray(players)?players.filter(x=>typeof x==='string').slice(0,4):[];
+ config=clean(cfg);save();round=id;phase='prepare';localReady=false;raceRequested=false;ready.clear();remotes.clear();seqs.clear();localProgress=0;localFinish=null;netSeq=0;lastSentAt=0;finishShown=false;standings=[];active=true;notice='Подготавливаем карту…';prepareSince=performance.now();setScreen('prepare');prepareTimer=setInterval(prepareStatus,1000);
  window.JoltRace.stop();window.JoltRace.setOptions?.({bots:isRace()&&!(mode==='online'&&isGuest())?config.bots:0,difficulty:config.difficulty});
  if(window.JoltNative.enabled()!==(config.physics==='jolt'))document.querySelector('#jolt-native-mode')?.click();
  if(window.JoltVehicleSelect.current()!==config.car)window.JoltVehicleSelect.request(config.car);
  window.JoltRoute.request(config.route);
 }
-async function hostLaunch(){if(!isHost())return;const signal=window.JoltSignal,room=signal?.state().room;if(room&&room.members.length-1!==status().connectedCount){setStatus('Дождись подключения всех участников');return}if(room)try{await signal.running(true)}catch(e){setStatus(e.message);return}const id='r-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);const players=connected();net().broadcast({type:'prepare',config,round:id,players});launch(config,id,players)}
-async function openNextLobby(){if(mode==='online'&&isHost()){try{await window.JoltSignal?.running(false)}catch(e){setStatus(e.message);return}net().broadcast({type:'lobby'});phase='idle';active=false;remotes.clear();seqs.clear();window.JoltRace?.stop()}setScreen('room')}
-function restart(){if(mode==='online'){if(isHost())hostLaunch();else{setScreen('play');setStatus('Перезапуск выполняет организатор комнаты.')}}else launch(config,'solo-'+Date.now())}
-function begin(){if(phase!=='prepare')return;phase='running';setScreen('play')}
+async function hostLaunch(){
+ if(!isHost()||busy||launching)return;
+ if(!canStart()){setStatus('Дождись подключения всех участников');return}
+ launching=true;const generation=++actionEpoch,signal=window.JoltSignal,room=signal?.state().room;
+ notice='Готовим следующий заезд…';render();
+ try{
+   if(room){await signal.update(config);await signal.running(true);}
+   if(generation!==actionEpoch||!isHost())return;
+   const players=connected();const current=signal?.state().room;
+   if(current&&current.members.length-1!==players.length){await signal.running(false);setStatus('Один из участников отключился. Проверь состав комнаты.');return}
+   const id='r-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
+   net().broadcast({type:'prepare',config,round:id,players});launch(config,id,players);
+ }catch(e){if(generation===actionEpoch)setStatus(e.message||'Не удалось начать заезд')}
+ finally{if(generation===actionEpoch){launching=false;if(screen!=='play')render()}}
+}
+async function openNextLobby(reason=''){
+ if(launching||busy)return;
+ if(mode==='online'&&!isHost())return;
+ launching=true;const generation=++actionEpoch;
+ try{
+   if(mode==='online'){await window.JoltSignal?.running(false);if(generation!==actionEpoch)return;net().broadcast({type:'lobby',reason:typeof reason==='string'?reason:''});}
+   resetRound();notice=typeof reason==='string'&&reason?reason:mode==='online'?'Комната снова открыта.':'Настрой следующий заезд.';setScreen('room');
+ }catch(e){setStatus(e.message||'Не удалось вернуться в комнату')}
+ finally{if(generation===actionEpoch){launching=false;render()}}
+}
+function restart(){if(launching||busy)return;if(mode==='online'){if(isHost())return hostLaunch();else setStatus('Новый заезд запустит организатор')}else return launch(config,'solo-'+Date.now())}
+function begin(){if(phase!=='prepare')return;clearPrepare();phase='running';setScreen('play')}
 function tryGo(){if(mode!=='online'||!isHost()||!localReady)return;const ids=connected();if(ids.every(id=>ready.has(id))){net().broadcast({type:'go',round});begin()}}
 function afterRoute(route){
- if(phase!=='prepare'||localReady||route!==config.route||window.JoltVehicleSelect.current()!==config.car)return;
+ if(phase!=='prepare'||localReady||route!==config.route||window.JoltRoute?.busy?.()||window.JoltVehicleSelect.current()!==config.car)return;
  if(isRace()&&!window.JoltRace.active()){if(!raceRequested){raceRequested=true;window.JoltRace.request()}return}
- localReady=true;notice='Трасса готова';if(mode==='solo'){begin();return}if(isGuest())net().broadcast({type:'ready',round});else tryGo();if(phase==='prepare'){notice='Ждём остальных участников…';render()}
+ localReady=true;notice='Трасса готова';if(mode==='solo'){begin();return}if(isGuest())net().broadcast({type:'ready',round});else tryGo();if(phase==='prepare'){notice='Ждём остальных участников…';prepareStatus();}
+}
+function routeFailed(message){
+ if(phase!=='prepare')return;const msg='Не удалось подготовить заезд: '+String(message||'ошибка загрузки').slice(0,160);
+ if(mode==='online'&&isHost()){openNextLobby(msg);return}
+ if(mode==='online'&&isGuest())net().broadcast({type:'load-failed',round});
+ resetRound();notice=msg;setScreen('room');
 }
 function netMessage(data,author){if(!data||typeof data!=='object')return;
- if(data.type==='lobby'&&author==='host'&&isGuest()){phase='idle';active=false;remotes.clear();seqs.clear();window.JoltRace?.stop();setScreen('room');return;}
+ if(data.type==='world-event'){if(mode==='online'&&phase==='running')window.JoltWorldEvents?.receive(data,author);return;}
+ if(data.type==='lobby'&&author==='host'&&isGuest()){resetRound();notice=typeof data.reason==='string'&&data.reason?data.reason.slice(0,200):'Организатор вернулся в лобби';setScreen('room');return;}
  if(data.type==='room'&&author==='host'&&isGuest()&&phase!=='running'){config=clean(data.config);if(screen==='room')render()}
- if(data.type==='prepare'&&author==='host'&&isGuest()&&typeof data.round==='string'){mode='online';launch(data.config,data.round,data.players)}
- if(data.type==='ready'&&isHost()&&phase==='prepare'&&data.round===round&&connected().includes(author)){ready.add(author);tryGo();if(phase==='prepare')render()}
+ if(data.type==='prepare'&&author==='host'&&isGuest()&&typeof data.round==='string'&&data.round!==round){mode='online';launch(data.config,data.round,data.players)}
+ if(data.type==='load-failed'&&isHost()&&phase==='prepare'&&data.round===round&&connected().includes(author)){openNextLobby('Не удалось загрузить карту у участника. Попробуй начать ещё раз.');return;}
+ if(data.type==='ready'&&isHost()&&phase==='prepare'&&data.round===round&&connected().includes(author)){ready.add(author);tryGo();if(phase==='prepare')prepareStatus()}
  if(data.type==='go'&&author==='host'&&isGuest()&&data.round===round&&localReady)begin();
 }
 function validPose(p){return Array.isArray(p)&&p.length===5&&p.every(a=>Array.isArray(a)&&a.length===7&&a.every(Number.isFinite)&&Math.max(...a.slice(0,3).map(Math.abs))<100000&&Math.abs(Math.hypot(...a.slice(3))-1)<.25)}
@@ -124,17 +239,55 @@ function remoteState(data,author){if(mode!=='online'||!active||data?.round!==rou
  if(author==='host'&&isGuest()&&Array.isArray(data.bots))for(const [i,b] of data.bots.slice(0,7).entries())if(validPose(b.pose))update('bot-'+i,b.pose,colors[i],b.progress,b.finish);
 }
 function mix(a,b,t){return a.map((old,i)=>{let next=b[i],sign=old.slice(3).reduce((sum,v,j)=>sum+v*next[j+3],0)<0?-1:1;let x=old.map((v,j)=>v+(next[j]*(j<3?1:sign)-v)*t),len=Math.hypot(...x.slice(3))||1;return x.map((v,j)=>j<3?v:v/len)})}
+function remoteRacers(){if(mode!=='online'||!isHost()||phase!=='running')return[];const now=performance.now();return [...remotes].filter(([id,r])=>!id.startsWith('bot-')&&connected().includes(id)&&now-r.at<1000).map(([id,r])=>({id,pose:r.to,progress:r.progress,finish:r.finish}));}
 function remotePoses(){if(mode!=='online'||!active||phase!=='running')return[];let now=performance.now(),out=[];for(const [id,r] of remotes){if(now-r.at>3500)continue;let t=Math.min(1,Math.max(0,(now-r.at)/85));if(Math.hypot(...r.to[0].slice(0,3).map((v,i)=>v-r.from[0][i]))>35)t=1;out.push({id,color:r.color,pose:mix(r.from,r.to,t)})}return out}
-function tickPose(pose,progress,finish,bots){if(mode!=='online'||!active||phase!=='running')return;let now=performance.now();localProgress=progress||0;localFinish=finish;if(now-lastSentAt<85)return;lastSentAt=now;const pack=a=>a.map(x=>Array.from(x,n=>+n.toFixed(5)));net().sendState({round,seq:++netSeq,pose:pack(pose),progress:localProgress,finish:localFinish,bots:isHost()?(bots||[]).map(b=>({...b,pose:pack(b.pose)})):undefined});
- const rows=[{name:window.JoltSignal?.state().user?.name||'Ты',progress:localProgress,finish:localFinish},...Array.from(remotes.entries()).filter(([,r])=>now-r.at<3500).map(([id,r])=>({name:id.startsWith('bot-')?'Бот '+(+id.slice(4)+1):window.JoltSignal?.nameFor(id)||(id==='host'?'Организатор':'Игрок '+id.slice(-4)),progress:r.progress,finish:r.finish})),...(isHost()?(bots||[]).map((b,i)=>({name:'Бот '+(i+1),progress:b.progress,finish:b.finish})):[])];rows.sort((a,b)=>(a.finish??Infinity)-(b.finish??Infinity)||b.progress-a.progress);document.documentElement.dataset.joltOnline=JSON.stringify({cars:rows.length,remote:remotes.size,round,progress:localProgress});online.textContent='СЕТЕВОЙ ЗАЕЗД\n'+rows.map((r,i)=>(i+1)+'. '+r.name+(r.finish!=null?' · финиш':'')).join('\n');
+function collectStandings(bots=[],now=performance.now()){
+ const myName=mode==='online'?(window.JoltSignal?.state().user?.name||'Ты'):'Игрок';
+ const networkRows=mode==='online'?[...remotes.entries()].filter(([,r])=>now-r.at<3500||r.finish!=null).map(([id,r])=>({name:id.startsWith('bot-')?'Бот '+(+id.slice(4)+1):window.JoltSignal?.nameFor(id)||(id==='host'?'Организатор':'Игрок '+id.slice(-4)),progress:r.progress,finish:r.finish})):[];
+ const ownBots=(mode==='solo'||isHost())?(bots||[]).map((b,i)=>({name:'Бот '+(i+1),progress:b.progress,finish:b.finish})):[];
+ return [{name:myName,me:true,progress:localProgress,finish:localFinish},...networkRows,...ownBots].sort((a,b)=>(a.finish??Infinity)-(b.finish??Infinity)||b.progress-a.progress||a.name.localeCompare(b.name));
 }
-function gamepad(edges,nav){if(screen==='play'){if(edges[9])toggle();return}if(edges[9]||edges[1]){toggle();return}let list=[...root.querySelectorAll('button:not(:disabled),select:not(:disabled),textarea:not([readonly]),input:not(:disabled)')];let n=nav>.55?1:nav<-.55?-1:0;let move=edges[12]?-1:edges[13]?1:n&&n!==navPrev?n:0;navPrev=n;if(move&&list.length){selected=(selected+move+list.length)%list.length;list[selected].focus()}if(edges[0]&&list.length){let e=list[selected%list.length];if(e.tagName==='BUTTON')e.click();else if(e.tagName==='SELECT'){e.selectedIndex=(e.selectedIndex+1)%e.options.length;e.dispatchEvent(new Event('change'))}else e.focus()}}
-document.addEventListener('keydown',e=>{if(e.code==='Escape'&&!e.repeat&&!e.target?.matches('textarea')){e.preventDefault();toggle()}});window.addEventListener('keydown',e=>{if(mode==='online'&&active&&['KeyF','KeyH','KeyP','KeyJ','KeyR','KeyT','KeyU'].includes(e.code)&&!e.target?.matches('textarea,input,select')){e.stopImmediatePropagation();e.preventDefault()}},true);
-net()?.on('message',netMessage);net()?.on('state',remoteState);net()?.on('status',state=>{document.documentElement.dataset.joltNet=JSON.stringify({role:state.role,connectedCount:state.connectedCount,state:state.state});const n=state.connectedCount||0;const increased=n>connectedBefore;if(increased&&isHost())syncRoom();connectedBefore=n;if(mode==='online'&&(screen==='room'||screen==='connect')){setStatus(state.message||('Подключено: '+n));const start=root.querySelector('#jolt-room-start');if(start&&isHost())start.disabled=!!window.JoltSignal?.state().room&&(window.JoltSignal.state().room.members.length-1!==n);const count=root.querySelector('#jolt-connected-count');if(count)count.textContent='Подключено игроков: '+(1+n)+' из 5';const text=root.querySelector('.connection');if(text&&increased&&isHost()&&!busy){notice='Подключено гостей: '+n;render()}}if(phase==='prepare'){if(mode==='online'&&n===0&&localReady&&!isHost()){notice='Связь потеряна. Выйди и создай новое приглашение.';render()}else tryGo()}});
-window.JoltSignal?.on('rooms',()=>{if(mode==='online'&&screen==='connect'&&window.JoltSignal.state().user)render()});
-window.JoltSignal?.on('room',r=>{if(mode!=='online')return;if(!window.JoltSignal.state().host&&phase!=='running')config=clean(r.config);if(screen==='room'||screen==='connect')render()});
-window.JoltSignal?.on('status',st=>{if(mode==='online'){setStatus(st.notice);if(!st.user&&screen==='connect')render()}});
-window.JoltSignal?.on('closed',message=>{if(mode==='online'){active=false;phase='idle';remotes.clear();seqs.clear();window.JoltRace?.stop();notice=message;setScreen('connect')}});
-window.JoltLobby={toggle,paused:()=>screen!=='play'&&screen!=='prepare'&&!(mode==='online'&&phase==='running'),inputBlocked:()=>screen!=='play',waiting:()=>phase==='prepare',afterRoute,restart,remotePoses,tickPose,shouldSend:()=>mode==='online'&&phase==='running'&&performance.now()-lastSentAt>=85,online:()=>mode==='online'&&active,gamepad,screen:()=>screen,slot:()=>isGuest()?Math.max(1,slots.indexOf(status().localId)+1):0};
+function finish(c){
+ if(phase!=='running'||!active||finishShown||!isRace()||c?.playerFinish==null)return;
+ localProgress=c.progress||0;localFinish=c.playerFinish;standings=collectStandings(c.cars);finishShown=true;setScreen('finish');
+}
+function tickPose(pose,progress,finishTime,bots){
+ if(mode!=='online'||!active||phase!=='running')return;let now=performance.now();localProgress=progress||0;localFinish=finishTime;if(now-lastSentAt<85)return;lastSentAt=now;const pack=a=>a.map(x=>Array.from(x,n=>+n.toFixed(5)));net().sendState({round,seq:++netSeq,pose:pack(pose),progress:localProgress,finish:localFinish,bots:isHost()?(bots||[]).map(b=>({...b,pose:pack(b.pose)})):undefined});
+ standings=collectStandings(bots,now);document.documentElement.dataset.joltOnline=JSON.stringify({cars:standings.length,remote:remotes.size,round,progress:localProgress,finish:localFinish});
+ online.textContent=(isRace()?'СЕТЕВОЙ ЗАЕЗД':'СВОБОДНАЯ ЕЗДА')+'\n'+standings.map((r,i)=>(isRace()?(i+1)+'. ':'')+r.name+(r.me?' · ты':'')+(r.finish!=null?' · '+formatTime(r.finish):'')).join('\n');
+ if(screen==='finish')displayRows(root.querySelector('#jolt-finish-rows'));
+ if(localFinish!=null&&!finishShown)finish({playerFinish:localFinish,progress:localProgress,cars:bots});
+}
+function gamepad(edges,nav){
+ if(screen==='play'){if(edges[9])toggle();return}if(edges[9]||edges[1]){toggle();return}
+ let list=[...root.querySelectorAll('button:not(:disabled),select:not(:disabled),textarea:not([readonly]),input:not(:disabled):not([type=file])')].filter(e=>e.getAttribute('type')!=='hidden');let n=nav>.55?1:nav<-.55?-1:0;let move=edges[12]?-1:edges[13]?1:n&&n!==navPrev?n:0;navPrev=n;if(move&&list.length){selected=(selected+move+list.length)%list.length;list[selected].focus()}if(!list.length)return;
+ const e=list[selected%list.length],horizontal=edges[14]?-1:edges[15]?1:0;
+ if(e.tagName==='SELECT'&&(horizontal||edges[0])){e.selectedIndex=(e.selectedIndex+(horizontal||1)+e.options.length)%e.options.length;e.dispatchEvent(new Event('change'));return}
+ if(e.type==='range'&&horizontal){e.value=Math.max(+e.min,Math.min(+e.max,+e.value+horizontal*(+e.step||1)*5));e.dispatchEvent(new Event('input',{bubbles:true}));return}
+ if(edges[0]){if(e.tagName==='BUTTON')e.click();else e.focus()}
+}
+window.addEventListener('keydown',e=>{
+ if(e.target?.matches('textarea,input,select,[contenteditable=true]')||document.querySelector('dialog[open]'))return;
+ if(e.code==='Escape'&&!e.repeat){e.stopImmediatePropagation();e.preventDefault();toggle();return}
+ if(e.code==='KeyR'&&screen==='play'){e.stopImmediatePropagation();e.preventDefault();if(!e.repeat)window.JoltRoute?.requestRestore();return}
+ if(mode==='online'&&active&&['KeyF','KeyH','KeyP','KeyJ','KeyT','KeyU'].includes(e.code)){e.stopImmediatePropagation();e.preventDefault()}
+},true);
+net()?.on('message',netMessage);net()?.on('state',remoteState);
+net()?.on('status',state=>{
+ document.documentElement.dataset.joltNet=JSON.stringify({role:state.role,connectedCount:state.connectedCount,state:state.state});
+ const n=state.connectedCount||0,previous=connectedBefore,increased=n>previous;connectedBefore=n;
+ if(increased&&isHost()&&phase==='idle')syncRoom();
+ if(mode==='online'&&(screen==='room'||screen==='connect')){
+   setStatus(state.message||('Подключено: '+n));
+   if(screen==='room'&&!busy)render();
+ }
+ if(mode==='online'&&active&&!isHost()&&previous>0&&n===0){leaveToBrowser('Связь с организатором потеряна. Войди снова, когда комната будет открыта.');return}
+ if(phase==='prepare'){if(mode==='online'&&n===0&&localReady&&!isHost()){notice='Связь потеряна. Вернись в список комнат.';prepareStatus()}else tryGo();}
+});
+window.JoltSignal?.on('rooms',()=>{if(mode==='online'&&screen==='connect'&&window.JoltSignal.state().user&&!busy)render()});
+window.JoltSignal?.on('room',r=>{if(mode!=='online')return;if(!window.JoltSignal.state().host&&phase!=='running')config=clean(r.config);if((screen==='room'||screen==='connect')&&!busy)render()});
+window.JoltSignal?.on('status',st=>{if(mode==='online'&&(screen==='room'||screen==='connect')){setStatus(st.notice);if(!st.user&&screen==='connect'&&!busy)render()}});
+window.JoltSignal?.on('closed',message=>{if(mode==='online'){resetRound();notice=message;setScreen('connect')}});
+window.JoltLobby={toggle,paused:()=>screen!=='play'&&screen!=='prepare'&&!(mode==='online'&&phase==='running'),inputBlocked:()=>screen!=='play',waiting:()=>phase==='prepare',afterRoute,routeFailed,restart,finish,remotePoses,remoteRacers,localId:()=>status().localId,host:isHost,tickPose,shouldSend:()=>mode==='online'&&phase==='running'&&performance.now()-lastSentAt>=85,online:()=>mode==='online'&&active,gamepad,settings:setSettings,screen:()=>screen,humanSlots:()=>mode==='online'?1+slots.length:1,slot:()=>isGuest()?Math.max(1,slots.indexOf(status().localId)+1):0};
 setScreen('home');
 })();

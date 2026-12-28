@@ -3,7 +3,7 @@
 (()=>{
 'use strict';
 const endpoint='https://game-signal.yasno.forum',net=()=>window.JoltNet;
-let session=null,room=null,turn=null,rooms=[],cursor=0,timer=0,epoch=0,working=false,lastRooms=0,notice='',offerQueue=Promise.resolve(),peerIds=new Map(),peerNames=new Map();
+let session=null,room=null,turn=null,rooms=[],cursor=0,timer=0,epoch=0,working=false,lastRooms=0,notice='',joinTimer=0,offerQueue=Promise.resolve(),peerIds=new Map(),peerNames=new Map();
 const listeners=new Map();
 function emit(type,data){for(const fn of listeners.get(type)||[])try{fn(data)}catch(e){console.error('Room callback',e)}}
 const state=()=>({user:session?.user||null,room,rooms,host:!!room&&room.host.id===session?.user.id,notice});
@@ -15,13 +15,19 @@ async function api(path,data,key=session?.token){
  catch(e){if(e.name==='AbortError'||e instanceof TypeError)throw Error('Сигнальный сервер недоступен. Проверь подключение.');throw e}finally{clearTimeout(timeout)}
 }
 function isHost(){return room?.host?.id===session?.user?.id}
+function clearJoinTimer(){clearTimeout(joinTimer);joinTimer=0}
+async function failJoin(message,generation=epoch){
+ if(generation!==epoch||!session||!room||isHost())return;
+ // An unsuccessful ICE negotiation must not leave a phantom member blocking the organizer.
+ await leaveRoom();if(epoch!==generation+1||!session||room)return;report(message);emit('closed',message);
+}
 function nameFor(id){if(id==='host')return room?.host?.name||'Организатор';return peerNames.get(id)||'Игрок '+String(id).slice(-4)}
 function sendNames(){if(isHost())net()?.broadcast({type:'names',names:Object.fromEntries(peerNames)})}
 function readOfferId(token){try{return JSON.parse(atob(token.slice(6).replace(/-/g,'+').replace(/_/g,'/'))).id}catch{return null}}
 async function process(e){
  if(!session)return;
- if(e.type==='room'){if(!room||room.id===e.room.id){room=e.room;emit('room',room);report()};return}
- if(e.type==='closed'){room=null;turn=null;peerNames.clear();peerIds.clear();net()?.close();emit('closed',e.message||'Комната закрыта');report('Комната закрыта');return}
+ if(e.type==='room'){if(room&&room.id===e.room.id){room=e.room;emit('room',room);report()};return}
+ if(e.type==='closed'){if(!room)return;clearJoinTimer();room=null;turn=null;peerNames.clear();peerIds.clear();net()?.close();emit('closed',e.message||'Комната закрыта');report('Комната закрыта');return}
  if(e.type==='join'&&isHost()){
   const current=epoch,member=e.member;
   offerQueue=offerQueue.then(async()=>{if(current!==epoch||!isHost()||peerIds.has(member.id))return;let token=await net().createOffer({shareTurn:false});if(current!==epoch||!isHost())return;const peer=readOfferId(token);if(peer){peerIds.set(member.id,peer);peerNames.set(peer,member.name)}await api('/v1/signal',{to:member.id,kind:'offer',token});report('Подключается '+member.name)}).catch(e=>{report(e.message);});return
@@ -29,7 +35,7 @@ async function process(e){
  if(e.type==='leave'&&isHost()){const peer=peerIds.get(e.member.id);if(peer){net()?.disconnect(peer);peerIds.delete(e.member.id);peerNames.delete(peer);sendNames()}return}
  if(e.type==='signal'){
   if(e.kind==='offer'&&!isHost()&&room?.host?.id===e.from.id){
-   const current=epoch;try{const answer=await net().acceptOffer(e.token,turn);if(current!==epoch||!session)return;await api('/v1/signal',{to:e.from.id,kind:'answer',token:answer});report('Соединяемся с '+e.from.name)}catch(e){report(e.message)}return;
+   const current=epoch;try{const answer=await net().acceptOffer(e.token,turn);if(current!==epoch||!session)return;await api('/v1/signal',{to:e.from.id,kind:'answer',token:answer});report('Соединяемся с '+e.from.name)}catch(e){await failJoin(e.message,current)}return;
   }
   if(e.kind==='answer'&&isHost()&&peerIds.has(e.from.id)){try{await net().acceptAnswer(e.token);sendNames();report('Соединяемся с '+e.from.name)}catch(e){report(e.message)}}
  }
@@ -42,13 +48,33 @@ async function poll(generation){if(generation!==epoch||!session)return;if(workin
  }catch(e){if(generation===epoch)report(e.message)}finally{working=false;if(generation===epoch&&session)timer=setTimeout(()=>poll(generation),1200)}}
 async function login(name){if(session)return state();const x=await api('/v1/session',{name},null);session=x;cursor=0;lastRooms=0;room=null;epoch++;report('Подключено к серверу комнат');await refresh();timer=setTimeout(()=>poll(epoch),0);return state()}
 async function create(config){if(!session)throw Error('Сначала введи имя');const x=await api('/v1/rooms',{name:'Комната '+session.user.name,config});room=x.room;turn=x.turn;peerNames.clear();peerIds.clear();net().host();net().configureTurn(turn);report('Комната открыта');emit('room',room);return room}
-async function join(id){if(!session)throw Error('Сначала введи имя');const x=await api('/v1/rooms/'+encodeURIComponent(id)+'/join',{});room=x.room;turn=x.turn;peerIds.clear();peerNames.clear();report('Ожидаем соединение с организатором');emit('room',room);return room}
-let updateSeq=0;
-async function update(config){if(!isHost())return;const seq=++updateSeq,x=await api('/v1/rooms/'+room.id+'/update',{config});if(seq===updateSeq&&room?.id===x.room.id){room=x.room;report()}}
+async function join(id){if(!session)throw Error('Сначала введи имя');const x=await api('/v1/rooms/'+encodeURIComponent(id)+'/join',{});room=x.room;turn=x.turn;peerIds.clear();peerNames.clear();report('Ожидаем соединение с организатором');emit('room',room);clearJoinTimer();const generation=epoch;joinTimer=setTimeout(()=>{if(net()?.status?.().connectedCount>0)return;failJoin('Не удалось подключиться к организатору за 45 секунд. Можно попробовать ещё раз.',generation)},45000);return room}
+let updateSeq=0,updateTail=Promise.resolve();
+async function update(config){
+ if(!isHost())return;const seq=++updateSeq,id=room.id,generation=epoch;
+ const task=updateTail.catch(()=>{}).then(async()=>{if(generation!==epoch||room?.id!==id||!isHost())return;const x=await api('/v1/rooms/'+id+'/update',{config});if(generation===epoch&&seq===updateSeq&&room?.id===x.room.id){room=x.room;report()}});updateTail=task;return task;
+}
 async function running(value){if(!isHost())return;const x=await api('/v1/rooms/'+room.id+'/state',{running:!!value});room=x.room;report()}
-async function close(){const old=session;if(!old)return;epoch++;clearTimeout(timer);session=null;room=null;turn=null;rooms=[];cursor=0;peerNames.clear();peerIds.clear();notice='';net()?.close();try{await api('/v1/leave',{},old.token)}catch{}}
-net()?.on('status',s=>{if(session&&room&&s.connectedCount>0){if(isHost())sendNames();report('Игроки подключены: '+(s.connectedCount+1))}});
+async function leaveRoom(){
+ const old=session;clearJoinTimer();if(!old)return;const generation=++epoch;clearTimeout(timer);room=null;turn=null;peerNames.clear();peerIds.clear();notice='';net()?.close();
+ try{
+   await api('/v1/leave',{},old.token);
+   // Ignore queued notifications from the previous room, but retain the authenticated nickname.
+   const x=await api('/v1/events?after='+cursor,undefined,old.token);
+   if(generation!==epoch||session!==old)return;cursor=Math.max(cursor,Number(x.seq)||0);await refresh();
+ }catch(e){if(generation===epoch)report(e.message)}
+ finally{if(generation===epoch&&session===old)timer=setTimeout(()=>poll(generation),0)}
+}
+function connectionFor(id){
+ if(!room)return 'waiting';
+ if(id===session?.user?.id)return 'self';
+ if(isHost()){const peer=peerIds.get(id);return peer&&net()?.status?.().peers?.some(p=>p.id===peer&&p.connected)?'ready':'waiting';}
+ if(id===room.host.id)return net()?.status?.().connectedCount>0?'ready':'waiting';
+ return 'unknown';
+}
+async function close(){const old=session;clearJoinTimer();if(!old)return;epoch++;clearTimeout(timer);session=null;room=null;turn=null;rooms=[];cursor=0;peerNames.clear();peerIds.clear();notice='';net()?.close();try{await api('/v1/leave',{},old.token)}catch{}}
+net()?.on('status',s=>{if(session&&room&&s.connectedCount>0){if(!isHost())clearJoinTimer();if(isHost())sendNames();report('Игроки подключены: '+(s.connectedCount+1))}});
 net()?.on('message',(data,author)=>{if(data?.type!=='names'||author!=='host'||!data.names||isHost())return;for(const [id,n] of Object.entries(data.names).slice(0,4))if(/^[a-f0-9]{24}$/.test(id)&&typeof n==='string')peerNames.set(id,n.slice(0,24))});
 window.addEventListener('pagehide',()=>{if(!session)return;fetch(endpoint+'/v1/leave',{method:'POST',keepalive:true,headers:{Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:'{}'}).catch(()=>{})});
-window.JoltSignal={state,login,create,join,refresh,update,running,close,nameFor,on(type,fn){if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(fn);return()=>listeners.get(type)?.delete(fn)}};
+window.JoltSignal={state,login,create,join,refresh,update,running,leaveRoom,connectionFor,close,nameFor,on(type,fn){if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(fn);return()=>listeners.get(type)?.delete(fn)}};
 })();

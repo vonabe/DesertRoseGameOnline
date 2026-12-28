@@ -14,7 +14,7 @@
  const overlay=document.createElement('section');overlay.setAttribute('role','dialog');overlay.setAttribute('aria-label','Меню управления гонкой');overlay.style='display:none;position:fixed;inset:0;z-index:90;background:#091322cc;align-items:center;justify-content:center;color:#fff;font:15px system-ui';
  const card=document.createElement('div');card.style='width:min(440px,88vw);max-height:88vh;overflow:auto;background:#182a40;border:1px solid #ffffff36;border-radius:12px;padding:20px;box-shadow:0 12px 70px #0009';
  const title=document.createElement('h2');title.textContent='Пауза · управление';title.style='margin:0 0 12px';
- const help=document.createElement('div');help.style='color:#b6cadd;font-size:12px;line-height:1.55;margin-bottom:12px';help.textContent='LS — руль · RT/R2 — газ · LT/L2 — тормоз/задний ход · A/× — ручник · B/○ — нитро · X/□ — возврат · RB/R1 — камера · RS — обзор · LB/L1 — назад · Y/△ удерживать — рестарт. В меню: крестовина/стик, A — выбрать, B — назад.';
+ const help=document.createElement('div');help.style='color:#b6cadd;font-size:12px;line-height:1.55;margin-bottom:12px';help.textContent='LS — руль · RT/R2 — газ · LT/L2 — тормоз/задний ход · A/× — ручник · B/○ — нитро · X/□ — возврат · RB/R1 — камера · RS — обзор · LB/L1 — назад · рестарт — через меню. В меню: крестовина/стик, A — выбрать, B — назад.';
  const menuItems=[['Продолжить','resume'],['Начать гонку заново','restart'],['Вернуться на маршрут','restore'],['Сменить камеру','camera'],['Ferrari 458','ferrari'],['Раллийный багги','buggy'],['Горное кольцо','track'],['Пустыня','desert'],['Шоссе','highway'],['Полигон','yard'],['Переключить физику Jolt / Спорт','physics'],['Вибрация · '+(window.JoltHaptics?.enabled()?'вкл.':'выкл.'),'haptics'],['Музыка · '+(window.JoltRadio?.enabled()?'вкл.':'выкл.'),'music'],['Следующий трек','next-music']];
  const action=(act)=>{if(act==='next-music'){window.JoltRadio?.next();return;}if(act==='music'){const value=window.JoltRadio?.setEnabled(!window.JoltRadio?.enabled());rows[menuItems.findIndex(x=>x[1]==='music')].textContent='Музыка · '+(value?'вкл.':'выкл.');return;}if(act==='haptics'){const value=window.JoltHaptics?.setEnabled(!window.JoltHaptics?.enabled());rows[menuItems.findIndex(x=>x[1]==='haptics')].textContent='Вибрация · '+(value?'вкл.':'выкл.');return;}if(act!=='resume')pending[act]=true;close()};
  const rows=menuItems.map(([label,act],i)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.style='display:block;width:100%;margin:4px 0;padding:9px 12px;text-align:left;border:1px solid #ffffff15;border-radius:5px;color:white;background:#20354e;font:600 14px system-ui;cursor:pointer';b.onclick=()=>action(act);b.onmouseenter=()=>{selected=i;highlight()};card.append(b);return b});
@@ -22,7 +22,7 @@
  function highlight(){rows.forEach((b,i)=>{b.style.background=i===selected?'#427cae':'#20354e';b.setAttribute('aria-selected',String(i===selected))});rows[selected]?.scrollIntoView?.({block:'nearest'});}
  function open(){menu=true;window.JoltAudio?.setPaused(true);window.JoltRadio?.setPaused(true);selected=0;overlay.style.display='flex';highlight();}
  function close(){menu=false;window.JoltAudio?.setPaused(false);window.JoltRadio?.setPaused(false);suppressMenuButtons=true;overlay.style.display='none';document.querySelector('#canvas')?.focus();}
- badge.onclick=()=>menu?close():open();
+ badge.onclick=()=>window.JoltLobby?window.JoltLobby.settings():menu?close():open();
  const driveKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyC','KeyR','KeyG','KeyF','KeyH','KeyP','KeyJ','Escape']);
  window.addEventListener('keydown',e=>{if(e.repeat||!driveKeys.has(e.code)||e.target?.matches?.('input,textarea,select,[contenteditable=true]'))return;source='keyboard';if(menu){if(e.code==='Escape'){close();e.preventDefault()}else if(e.code==='ArrowUp'||e.code==='ArrowDown'){selected=(selected+(e.code==='ArrowUp'?-1:1)+rows.length)%rows.length;highlight();e.preventDefault()}else if(['KeyW','KeyA','KeyS','KeyD','Space'].includes(e.code))close();}},true);
  window.addEventListener('keydown',e=>{if(menu&&e.code==='Enter'&&!e.repeat){action(menuItems[selected][1]);e.preventDefault()}},true);
@@ -44,7 +44,7 @@
        }else{
          if(edges[5])pending.camera=true;if(edges[2])pending.restore=true;
          if(edges[3]){heldAt=now;heldRestart=false;}
-         if(v.buttons[3]&&!heldRestart&&now-heldAt>=650){pending.restart=true;heldRestart=true;}
+         if(!window.JoltLobby&&v.buttons[3]&&!heldRestart&&now-heldAt>=650){pending.restart=true;heldRestart=true;}
          if(!v.buttons[3]){heldAt=0;heldRestart=false;}
        }
      }

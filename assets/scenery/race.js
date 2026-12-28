@@ -11,8 +11,11 @@
 
  const results=document.createElement('section');results.style='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;background:#142236f5;border:1px solid #e6aa55;border-radius:12px;padding:24px;width:min(420px,80vw);color:#fff;font:15px system-ui;display:none;box-shadow:0 12px 60px #0009';
  const resultTitle=document.createElement('h2'),resultRows=document.createElement('div'),restart=document.createElement('button');resultTitle.style='margin:0 0 15px;color:#ffd899';restart.textContent='Начать гонку заново';restart.style='width:100%;margin-top:16px;padding:12px;background:#d19748;border:0;border-radius:6px;color:#151c26;font:700 15px system-ui;cursor:pointer';restart.onclick=()=>{requested=true;results.style.display='none';restart.blur();document.querySelector('#canvas')?.focus();};results.append(resultTitle,resultRows,restart);document.body.append(results);
- function finishPlayer(penalty=0){const c=ctx;if(!c||c.playerFinish!==null)return;const finished=c.cars.filter(a=>a.finish!==null).sort((a,b)=>a.finish-b.finish);c.playerFinish=c.time;c.finishRank=1+finished.length;c.penalty=penalty;c.winner=finished.length?names[finished[0].k]:'Ты';results.style.display=window.JoltLobby?.online()?"none":"block";resultTitle.textContent=c.finishRank===1?"Победа!":"Финиш · "+c.finishRank+"/"+(1+c.cars.length);renderResults(c);}
- function renderResults(c){const rows=[{name:"Ты",time:c.playerFinish,progress:c.progress},...c.cars.map(a=>({name:names[a.k],time:a.finish,progress:a.progress}))];rows.sort((a,b)=>(a.time??Infinity)-(b.time??Infinity)||b.progress-a.progress);resultRows.replaceChildren();const winner=document.createElement("div");winner.textContent="Победитель: "+c.winner;winner.style="font-weight:700;color:#ffd899;margin-bottom:12px";resultRows.append(winner);
+ function finishPlayer(penalty=0){const c=ctx;if(!c||c.playerFinish!==null)return;
+   c.penalty=Math.max(0,Number(penalty)||0);c.playerFinish=c.time+c.penalty;c.progress=c.desert?N-1-startIndex:N;c.index=c.desert?N-1:startIndex;
+   results.style.display=window.JoltLobby?"none":"block";renderResults(c);window.JoltLobby?.finish?.(c);
+ }
+ function renderResults(c){const rows=[{name:"Ты",time:c.playerFinish,progress:c.progress},...c.cars.map(a=>({name:names[a.k],time:a.finish,progress:a.progress}))];rows.sort((a,b)=>(a.time??Infinity)-(b.time??Infinity)||b.progress-a.progress);c.finishRank=rows.findIndex(a=>a.name==='Ты')+1;c.winner=rows[0].name;resultTitle.textContent=c.finishRank===1?"Победа!":"Финиш · "+c.finishRank+"/"+rows.length;resultRows.replaceChildren();const winner=document.createElement("div");winner.textContent="Победитель: "+c.winner;winner.style="font-weight:700;color:#ffd899;margin-bottom:12px";resultRows.append(winner);
  for(const [i,row] of rows.entries()){const item=document.createElement("div");item.style="display:flex;justify-content:space-between;border-top:1px solid #ffffff22;padding:9px 0";const a=document.createElement("span"),b=document.createElement("span");a.textContent=(row.time===null?"—":i+1)+". "+row.name;b.textContent=row.time===null?"На трассе":Math.floor(row.time/60)+":"+String(Math.floor(row.time%60)).padStart(2,"0")+"."+Math.floor((row.time%1)*10);item.append(a,b);resultRows.append(item)}
  if(c.penalty){const p=document.createElement("div");p.textContent="Штраф за восстановление: +"+c.penalty+" с";p.style="color:#ffcb86;margin-top:8px";resultRows.append(p)}
  }
@@ -56,8 +59,8 @@
    const terrainFriction=c.desert&&window.JoltDesertLOD?.useHeightField?window.JoltDesertFriction.attach(jolt,vehicle):null;
    return {body,vehicle,controller,terrainFriction,vs,cs,wa,wheels,k,lane,passLane:lane,index:indexAt(idx),progress:idx-startIndex,steer:0,gas:0,brake:1,stuck:0,recovery:0,finish:null,peak:0,prevX:point[0],prevZ:point[2]};
  }
- function stop(){window.JoltRadio?.setCountdown(false);lights.style.display="none";lastCount=null;
-   results.style.display="none";if(!ctx)return;const c=ctx;ctx=null;
+ function stop(){requested=false;window.JoltRadio?.setCountdown(false);lights.style.display="none";lastCount=null;
+   results.style.display="none";info.style.display='none';if(!ctx)return;const c=ctx;ctx=null;
    for(const a of c.cars){try{c.system.RemoveStepListener__1(a.vehicle);c.system.RemoveConstraint(a.vehicle);if(a.terrainFriction)c.jolt.destroy(a.terrainFriction);a.vehicle.Release();const id=a.body.GetID();c.bi.RemoveBody(id);c.bi.DestroyBody(id);}catch(e){console.warn('Race cleanup',e)}}
    try{c.jolt.destroy(c.right);c.jolt.destroy(c.up);c.jolt.destroy(c.forward);c.jolt.destroy(c.force);}catch(e){}
    info.style.display='none';button.textContent='Гонка · '+botCount+' соперников';
@@ -66,10 +69,13 @@
    stop();configure(desert);lastUi=0;
    const c={jolt,system:jolt.wrapPointer(systemPtr,jolt.PhysicsSystem),bi:jolt.wrapPointer(biPtr,jolt.BodyInterface),player:jolt.wrapPointer(playerPtr,jolt.Body),tester:testerPtr,cars:[],skill:{...skill[difficulty.value]},difficulty:difficulty.value,countdown:3,time:0,tick:0,index:startIndex,progress:0,playerFinish:null,right:new jolt.Vec3(0,1,0),up:new jolt.Vec3(1,0,0),forward:new jolt.Vec3(0,0,1),force:new jolt.Vec3(0,0,0)};
    ctx=c;c.desert=desert;c.buggy=window.JoltVehicleSelect.current()==="buggy";if(desert){c.skill.top=Math.min(c.skill.top,152);c.skill.lat*=.8;c.skill.assist*=.55;}
-   try{const slot=window.JoltLobby?.slot()||0,idx=startIndex+(slot>2?-1:0),lane=slot?((slot%2?1:-1)*(desert?4:2.8)):0;place(c,c.player,idx,lane);c.index=indexAt(idx);c.progress=idx-startIndex;
-     const grid=[[1,-1.7,-6],[1,2.0,6],[-1,-1.8,-5],[-1,1.8,5],[-2,-1.8,-6],[-2,1.8,6],[-3,0,0]];
-     for(let k=0;k<botCount;k++){const [offset,roadLane,sandLane]=grid[k];c.cars.push(createCar(c,k,desert?Math.max(0,startIndex+offset):startIndex+offset,desert?sandLane:roadLane));}}
-   catch(e){console.error('Race start',e);stop();info.style.display='block';info.textContent='Не удалось создать соперников';return false;}
+   // Shared deterministic grid: a different slot for every real player, then bots.
+   // Fixed desert front index provides room for four rows without wrapping through the finish.
+   const grid=slot=>({index:(desert?Math.max(startIndex,6):startIndex)-2*Math.floor(slot/3),lane:[0,-1,1][slot%3]*(desert?5:3.4)});
+   try{const slot=window.JoltLobby?.slot()||0,start=grid(slot),humans=Math.max(1,Math.min(5,window.JoltLobby?.humanSlots?.()||1));
+     place(c,c.player,start.index,start.lane);c.index=indexAt(start.index);c.progress=start.index-startIndex;
+     for(let k=0;k<botCount;k++){const a=grid(humans+k);c.cars.push(createCar(c,k,a.index,a.lane));}}
+   catch(e){console.error('Race start',e);stop();info.style.display='block';info.textContent='Не удалось создать соперников';window.JoltLobby?.routeFailed?.('Не удалось подготовить заезд: '+(e?.message||String(e)));return false;}
    window.JoltRadio?.setCountdown(true);info.style.display='block';button.textContent='Перезапустить гонку';info.textContent='Старт через 3…';
    document.documentElement.dataset.joltRace=JSON.stringify({cars:c.cars.length,countdown:3,progress:0});return true;
  }
@@ -99,8 +105,9 @@
    return Math.max(45,cap);
  }
  function control(c,a,dt){
+   if(a.finish!==null){a.gas=0;a.brake=1;a.controller.SetDriverInput(0,0,1,0);return;}
    const p=locate(a.body,a),vel=a.body.GetLinearVelocity(),speed=Math.hypot(vel.GetX(),vel.GetY(),vel.GetZ())*3.6;
-   a.peak=Math.max(a.peak,speed);if(a.progress>=(c.desert?N-1-startIndex:open?N-1-startIndex:N) && a.finish===null)a.finish=c.time;
+   a.peak=Math.max(a.peak,speed);const finishProgress=c.desert?N-1-startIndex:open?N-1-startIndex:N;if(a.progress>=finishProgress){a.progress=finishProgress;a.finish=c.time;}
    if(a.finish!==null){a.gas=0;a.brake=1;a.controller.SetDriverInput(0,0,1,0);return;}
    if(speed<7&&c.countdown<=0)a.stuck+=dt;else a.stuck=Math.max(0,a.stuck-dt*3);
    if(a.stuck>4.5||p.off>(c.desert?70:18)||p.y<-3){place(c,a.body,indexAt(a.index),a.lane);a.stuck=0;a.recovery++;a.controller.SetDriverInput(0,0,1,0);return}
@@ -121,40 +128,38 @@
  // Arcade race equalizer: occasional purely game-rule setbacks for the first two
  // competitors only. Independent of aircraft, projectiles, damage, or physical blast simulation.
  function leaderOrder(c){
-   return [{id:'player',body:c.player,progress:c.progress,finish:c.playerFinish},...c.cars.map(a=>({id:a.k,body:a.body,progress:a.progress,finish:a.finish,ai:a}))]
+   const peers=window.JoltLobby?.remoteRacers?.()||[];
+   return [{id:'player',body:c.player,progress:c.progress,finish:c.playerFinish},...c.cars.map(a=>({id:a.k,body:a.body,progress:a.progress,finish:a.finish,ai:a})),...peers.map(a=>({...a,remote:true}))]
      .sort((a,b)=>(a.finish??Infinity)-(b.finish??Infinity)||b.progress-a.progress||String(a.id).localeCompare(String(b.id)));
  }
+ function shared(){return window.JoltWorldEvents;}
  function sceneAnchor(){
    const c=ctx;if(!c||c.countdown>0||c.playerFinish!==null)return null;
-   const first=leaderOrder(c).slice(0,2).find(a=>a.finish===null);if(!first)return null;
+   const first=leaderOrder(c).slice(0,2).find(a=>a.finish===null&&a.body);if(!first)return null;
    const index=first.ai?.index??c.index,point=pts[indexAt(index)],dir=path.heading(indexAt(index)),v=first.body.GetLinearVelocity();
    if(!point||!dir)return null;return{x:point[0],z:point[1],y:path.height(point[0],point[1]),heading:Math.atan2(dir[0],dir[1]),speed:Math.hypot(v.GetX(),v.GetZ())*3.6};
  }
  function scheduleSetback(kind){
-   const c=ctx;if(!c||c.countdown>0||c.playerFinish!==null)return false;
+   const c=ctx;if(shared()?.guest()||!c||c.countdown>0||(c.playerFinish!==null&&!shared()?.host()))return false;
    if(c.eventQueue?.length||!leaderOrder(c).slice(0,2).some(a=>a.finish===null))return false;
    c.eventQueue=Array.from({length:kind==='scenery'?5:3},(_,i)=>({at:c.time+.18+i*(kind==='scenery'?1.0:1.55),kind}));return true;
  }
- function arcadeSetback(c,racer,hit,side,kind){
-   if(racer.finish!==null)return false;
-   if(racer.id==='player'&&kind!=='incidental'&&leaderOrder(c).findIndex(a=>a.id==='player')>=2)return false;
-   const body=racer.body;
-   const idNumber=id=>typeof id?.GetIndexAndSequenceNumber==='function'?id.GetIndexAndSequenceNumber():id;
-   const bodyKey=idNumber(body.GetID()),playerKey=idNumber(c.player.GetID());
-   if(racer.id!=='player'&&(body===c.player||bodyKey===playerKey))return false;
-   const pos=body.GetPosition(),vx=body.GetLinearVelocity(),a=body.GetAngularVelocity(),f=body.GetRotation().MulVec3(c.forward),fx=f.GetX(),fz=f.GetZ(),h=Math.hypot(fx,fz)||1,rx=fz/h,rz=-fx/h;
-   const x=pos.GetX(),z=pos.GetZ(),floor=window.JoltTerrain?.height(x,z)??pos.GetY()-.5;
-   // This is a staged VFX marker attached to a game event, not an actual trajectory.
-   const offset=hit?1.4:5.4+Math.random()*3;
-   if(kind==='flyby')window.JoltSkyVFX?.raceRibbon?.(x,z,Math.atan2(fx,fz),side);
-   if(kind!=='incidental'&&(hit||kind!=='flyby'))window.JoltSkyVFX?.raceBurst?.(x+side*rx*offset,floor+.09,z+side*rz*offset);
-   if(!hit)return false;
-   if(kind!=='incidental')c.lastSetbackMarker={x:x+side*rx*offset,y:floor+.09,z:z+side*rz*offset};
+ function racerPosition(racer){
+   if(racer.remote){const a=racer.pose?.[0];return a?{x:a[0],y:a[1],z:a[2],fx:2*(a[3]*a[5]+a[6]*a[4]),fz:1-2*(a[3]*a[3]+a[4]*a[4])}:null;}
+   const b=racer.body;if(!b)return null;const p=b.GetPosition(),f=b.GetRotation().MulVec3(ctx.forward);
+   return {x:p.GetX(),y:p.GetY(),z:p.GetZ(),fx:f.GetX(),fz:f.GetZ()};
+ }
+ // Abstract racing-game modifier: the machine which owns a physical body applies
+ // the same existing local vehicle response. Remote clients never choose results.
+ function applyModifier(c,racer,side,variant,kind=variant==='minor'?'incidental':'modifier'){
+   if(racer.finish!==null||!racer.body)return false;
+   const body=racer.body,idNumber=id=>typeof id?.GetIndexAndSequenceNumber==='function'?id.GetIndexAndSequenceNumber():id;
+   if(racer.id!=='player'&&(body===c.player||idNumber(body.GetID())===idNumber(c.player.GetID())))return false;
+   const vx=body.GetLinearVelocity(),a=body.GetAngularVelocity(),f=body.GetRotation().MulVec3(c.forward),fx=f.GetX(),fz=f.GetZ(),h=Math.hypot(fx,fz)||1,rx=fz/h,rz=-fx/h;
    const playerV=c.player.GetLinearVelocity(),before=[playerV.GetX(),playerV.GetY(),playerV.GetZ()];
-   const strength=kind==='incidental'?.38:1;
+   const strength=variant==='minor'?.38:1;
    const kick=new c.jolt.Vec3(vx.GetX()*(1-.24*strength)+rx*side*8.0*strength,Math.max(vx.GetY(),8.2*strength),vx.GetZ()*(1-.24*strength)+rz*side*8.0*strength);
    const wobble=new c.jolt.Vec3(a.GetX()+fx*side*.66*strength,a.GetY()+side*.58*strength,a.GetZ()+fz*side*.66*strength);
-   // Apply to the actual racing body, not the shared player controller.
    if(typeof body.SetLinearVelocity==='function'&&typeof body.SetAngularVelocity==='function'){body.SetLinearVelocity(kick);body.SetAngularVelocity(wobble);}else c.bi.SetLinearAndAngularVelocity(body.GetID(),kick,wobble);
    c.bi.ActivateBody(body.GetID());c.jolt.destroy(kick);c.jolt.destroy(wobble);
    const v=c.player.GetLinearVelocity();const delta=Math.hypot(v.GetX()-before[0],v.GetY()-before[1],v.GetZ()-before[2]);
@@ -162,14 +167,33 @@
    if(racer.ai)racer.ai.gameStumbleUntil=c.time+1.15;else c.playerStumbleUntil=c.time+1.4;
    return true;
  }
+ function arcadeSetback(c,racer,hit,side,kind){
+   if(racer.finish!==null)return false;
+   if(racer.id==='player'&&kind!=='incidental'&&leaderOrder(c).findIndex(a=>a.id==='player')>=2)return false;
+   const pos=racerPosition(racer);if(!pos)return false;
+   const {x,z,fx,fz}=pos,h=Math.hypot(fx,fz)||1,rx=fz/h,rz=-fx/h,floor=window.JoltTerrain?.height(x,z)??pos.y-.5;
+   // Staged visual marker for a racing-game event, not a ballistic calculation.
+   const offset=hit?1.4:5.4+Math.random()*3;
+   if(kind==='flyby')window.JoltSkyVFX?.raceRibbon?.(x,z,Math.atan2(fx,fz),side);
+   if(kind!=='incidental'&&(hit||kind!=='flyby'))window.JoltSkyVFX?.raceBurst?.(x+side*rx*offset,floor+.09,z+side*rz*offset);
+   if(!hit)return false;
+   if(kind!=='incidental')c.lastSetbackMarker={x:x+side*rx*offset,y:floor+.09,z:z+side*rz*offset};
+   const variant=kind==='incidental'?'minor':'normal';
+   if(racer.remote)return !!shared()?.publish('race-modifier',{player:racer.id,side,variant});
+   return applyModifier(c,racer,side,variant,kind);
+ }
+ shared()?.on('race-modifier',m=>{
+   const c=ctx;if(!c||c.countdown>0||c.playerFinish!==null||!shared()?.guest()||m.player!==window.JoltLobby?.localId?.())return;
+   applyModifier(c,{id:'player',body:c.player,finish:c.playerFinish},m.side,m.variant);
+ });
  function runSetbacks(c,random=Math.random){
-   if(!c.eventQueue?.length||c.countdown>0||c.playerFinish!==null)return;
+   if(shared()?.guest()||!c.eventQueue?.length||c.countdown>0||(c.playerFinish!==null&&!shared()?.host()))return;
    while(c.eventQueue.length&&c.eventQueue[0].at<=c.time){
      const event=c.eventQueue.shift(),order=leaderOrder(c),leaders=order.slice(0,2).filter(a=>a.finish===null);c.eventCooldown||={};c.eventHistory||=[];
      const nearby=new Set();for(let i=0;i<leaders.length;i++){const a=leaders[i],ready=(c.eventCooldown[a.id]??-100)<c.time,hit=ready&&random()<.58,side=random()<.5?-1:1;
        const applied=arcadeSetback(c,a,hit,side,event.kind);if(applied)c.eventCooldown[a.id]=c.time+1.6;
        c.eventHistory.push({at:+c.time.toFixed(2),rank:order.indexOf(a)+1,id:a.id,hit:applied,kind:event.kind});
-       if(applied){const p=c.lastSetbackMarker;for(const b of order.slice(2)){if(b.finish!==null)continue;const q=b.body.GetPosition();if(p&&Math.hypot(p.x-q.GetX(),p.y-q.GetY(),p.z-q.GetZ())<4.2)nearby.add(b.id);}}
+       if(applied){const p=c.lastSetbackMarker;for(const b of order.slice(2)){if(b.finish!==null)continue;const q=racerPosition(b);if(p&&q&&Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)<4.2)nearby.add(b.id);}}
      }
      for(const b of order.slice(2))if(nearby.has(b.id)&&(c.eventCooldown[b.id]??-100)<c.time&&random()<.28){
        const applied=arcadeSetback(c,b,true,random()<.5?-1:1,'incidental');if(applied){c.eventCooldown[b.id]=c.time+1.6;c.eventHistory.push({at:+c.time.toFixed(2),rank:order.indexOf(b)+1,id:b.id,hit:true,kind:'incidental'});}
@@ -180,7 +204,7 @@
  function update(systemPtr,dt){
    const c=ctx;if(!c||joltPointer(c.system)!==systemPtr)return;
    if(c.countdown>0){c.countdown=Math.max(0,c.countdown-dt);if(c.countdown===0)window.JoltRadio?.setCountdown(false);}else c.time+=dt;countdownUI(c);
-   if((c.tick++%8)===0){if(c.desert&&window.JoltDesert.raceProgress){const p=window.JoltDesert.raceProgress();c.index=p.index;c.progress=p.progress;}else locate(c.player,c);if(!c.desert&&c.progress>=(open?N-1-startIndex:N)&&c.playerFinish===null)finishPlayer(0);for(const a of c.cars)control(c,a,dt*8);runSetbacks(c);}
+   if((c.tick++%8)===0){if(c.playerFinish===null){if(c.desert&&window.JoltDesert.raceProgress){const p=window.JoltDesert.raceProgress();c.index=p.index;c.progress=p.progress;}else{locate(c.player,c);if(c.progress>=(open?N-1-startIndex:N))finishPlayer(0);}}for(const a of c.cars)control(c,a,dt*8);runSetbacks(c);}
    // Same kind of mild arcade force/torque support as the player, applied to each actual body.
    if(c.countdown<=0)for(const a of c.cars){
      if(!a.body.IsActive()||c.time<(a.gameStumbleUntil||0))continue;
@@ -210,7 +234,7 @@
  function joltPointer(o){return o.ptr}
  function matrix(t){const a=[];for(let i=0;i<4;i++){const v=t.GetColumn4(i);for(let j=0;j<4;j++)a.push(v.GetComponent(j))}return a;}
  function transforms(){if(!ctx)return [];return ctx.cars.map(a=>({color:colors[a.k],body:matrix(a.body.GetWorldTransform()),wheels:[0,1,2,3].map(i=>matrix(a.vehicle.GetWheelWorldTransform(i,ctx.right,ctx.up)))}));}
- window.JoltRace={start,stop,setOptions(o){botCount=Math.max(0,Math.min(7,Math.floor(Number(o.bots)||0)));if(skill[o.difficulty])difficulty.value=o.difficulty;},sceneAnchor,scheduleSetback,request(){requested=true;results.style.display="none";},update,transforms,finishPlayer,active:()=>!!ctx,waiting:()=>!!ctx&&(ctx.countdown>0||ctx.playerFinish!==null),take(){const v=requested;requested=false;return v},route(track,desert=false){const visible=track||desert;panel.style.top=desert?'488px':'151px';button.style.display=visible?'block':'none';difficulty.style.display=visible?'block':'none';if(!visible&&ctx)stop();},context:()=>ctx};
+ window.JoltRace={start,stop,setOptions(o){botCount=Math.max(0,Math.min(7,Math.floor(Number(o.bots)||0)));if(skill[o.difficulty])difficulty.value=o.difficulty;},sceneAnchor,scheduleSetback,request(){requested=true;results.style.display="none";},update,transforms,finishPlayer,active:()=>!!ctx,waiting:()=>!!ctx&&(ctx.countdown>0||ctx.playerFinish!==null),take(){const v=requested;requested=false;return v},route(track,desert=false){const visible=track||desert;panel.style.top=desert?'488px':'151px';button.style.display=visible?'block':'none';difficulty.style.display=visible?'block':'none';if(!visible&&ctx)stop();},trackRecoveryIndex:()=>ctx&&!ctx.desert?ctx.index:null,context:()=>ctx};
 })();
 
 (()=>{if(!new URLSearchParams(location.search).has('leader-event-test'))return;const b=document.createElement('button');b.textContent='Тест игрового препятствия';b.style='position:fixed;left:260px;top:125px;z-index:10;padding:10px;background:#ae762c;border:0;color:white;cursor:pointer';b.onclick=()=>window.JoltRace.scheduleSetback('test');document.body.append(b);})();

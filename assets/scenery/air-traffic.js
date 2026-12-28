@@ -48,22 +48,30 @@
    }
    return points;
  }
- let plane=null,dust=[],pendingDust=[],clock=0,next=6,sequence=0,previousDistance=null,route=null,last=null,force=null,reportAt=-1,raceContext=null;
+ let plane=null,dust=[],pendingDust=[],clock=0,next=6,sequence=0,previousDistance=null,route=null,last=null,force=null,reportAt=-1,raceContext=null,remoteFrame=null,remoteDirty=false,lastShare=-Infinity;
+ const shared=()=>window.JoltWorldEvents;
+ const guest=()=>!!shared()?.guest();
+ shared()?.on('air-frame',p=>{remoteFrame=p;remoteDirty=true;});
+ shared()?.on('air-clear',()=>{remoteFrame=null;remoteDirty=true;});
+ shared()?.on('dust-cues',p=>{if(p.style!=='air')return;dust=p.points.slice();if(dust.length)window.JoltAudio?.skyAccent?.('flyby-burst',dust[0]);});
+ shared()?.onReset(()=>{plane=null;dust=[];pendingDust=[];last=null;previousDistance=null;remoteFrame=null;remoteDirty=false;force=null;lastShare=-Infinity;next=clock+5;});
  function update(dt,x,y,z,heading,speed,terrain,key){
    dt=clamp(dt||0,0,.1);clock+=dt;
    if(route!==key){route=key;plane=null;dust=[];pendingDust=[];last=null;previousDistance=null;next=clock+5.0;}
    const currentRace=window.JoltRace?.context?.()||null;
    if(currentRace!==raceContext){raceContext=currentRace;if(plane?.type==='jet')plane=null;dust=[];pendingDust=[];previousDistance=null;next=clock+5;}
-   if(!plane&&(clock>=next||force)){const type=force||((sequence%2)?'jet':'jumbo'),kind=type==='jet'||force?'rear':['rear','front','side'][Math.floor(sequence/2)%3];const anchor=type==='jet'?window.JoltRace?.sceneAnchor?.():null,ax=anchor?.x??x,az=anchor?.z??z,ay=anchor?.y??y,ash=anchor?.heading??heading,aspeed=anchor?.speed??speed;
-     const routePath=key==='desert'?routeFrame(ax,az,ash,window.JoltDesert?.course):null;const sceneHeading=routePath?routePath.heading:ash;plane=flight(ax,ay,az,sceneHeading,aspeed,terrain,kind,sequence%2?1:-1,type);plane.raceScene=!!anchor;sequence++;previousDistance=null;force=null;}
+   if(guest()&&remoteDirty){const r=remoteFrame;remoteDirty=false;if(r){if(!plane||plane.type!==r.type||r.t<plane.t-1){plane={...r};previousDistance=null;}else {const err=Math.hypot(r.x-plane.x,r.z-plane.z);if(err>18){plane={...r};previousDistance=null;}else{plane.x+=(r.x-plane.x)*.18;plane.z+=(r.z-plane.z)*.18;plane.y=r.y;plane.t=Math.max(plane.t,r.t);}}}else{plane=null;last=null;previousDistance=null;}}
+   if(!guest()&&!plane&&(clock>=next||force)){const type=force||((sequence%2)?'jet':'jumbo'),kind=type==='jet'||force?'rear':['rear','front','side'][Math.floor(sequence/2)%3];const anchor=type==='jet'?window.JoltRace?.sceneAnchor?.():null,ax=anchor?.x??x,az=anchor?.z??z,ay=anchor?.y??y,ash=anchor?.heading??heading,aspeed=anchor?.speed??speed;
+     const routePath=key==='desert'?routeFrame(ax,az,ash,window.JoltDesert?.course):null;const sceneHeading=routePath?routePath.heading:ash;plane=flight(ax,ay,az,sceneHeading,aspeed,terrain,kind,sequence%2?1:-1,type);plane.raceScene=!!anchor;lastShare=-Infinity;sequence++;previousDistance=null;force=null;}
    if(window.JoltRace?.active?.()){dust=[];pendingDust=[];}
    for(const cue of dust)cue.delay-=dt;while(dust.length&&dust[0].delay<=0)pendingDust.push(dust.shift());
    if(!plane){last=null;document.documentElement.dataset.joltAirTraffic=JSON.stringify({active:false,sequence});return null;}
    plane.t+=dt;
    // The race set piece progresses on its own even if the spectator looks away.
-   if(plane.raceScene&&!plane.leaderEventPlayed&&plane.t>=4){plane.leaderEventPlayed=true;window.JoltRace?.scheduleSetback?.('flyby');}
+   if(!guest()&&plane.raceScene&&!plane.leaderEventPlayed&&plane.t>=4){plane.leaderEventPlayed=true;window.JoltRace?.scheduleSetback?.('flyby');}
    plane.x+=plane.dx*plane.velocity*dt;plane.z+=plane.dz*plane.velocity*dt;
-   if(plane.t>plane.duration||Math.abs(plane.x-x)+Math.abs(plane.z-z)>2800){plane=null;last=null;previousDistance=null;next=clock+15+Math.random()*13;return null;}
+   if(plane.t>plane.duration||(!guest()&&Math.abs(plane.x-x)+Math.abs(plane.z-z)>2800)){if(!guest())shared()?.publish('air-clear',{});plane=null;last=null;previousDistance=null;next=clock+15+Math.random()*13;return null;}
+   if(!guest()&&clock-lastShare>=.75){shared()?.publish('air-frame',plane);lastShare=clock;}
    last=sample(plane,x,y,z);const radial=previousDistance===null||dt<.0001?0:(last.distance-previousDistance)/dt;
    last.doppler=clamp(343/(343+clamp(radial,-175,175)),.63,1.68);previousDistance=last.distance;
    if(clock>reportAt+.20){reportAt=clock;document.documentElement.dataset.joltAirTraffic=JSON.stringify({...last,sequence,active:true});}
@@ -76,11 +84,11 @@
    return dot>0&&az<.55&&Math.abs(pitch)<.43&&a.distance<620;
  }
  function stageVisible(visible,key,x,z,heading,speed,terrain){
-   if(!visible||!plane||plane.type!=='jet')return;
+   if(guest()||!visible||!plane||plane.type!=='jet')return;
    if(!plane.raceScene&&!plane.leaderEventPlayed){plane.leaderEventPlayed=true;window.JoltRace?.scheduleSetback?.('flyby');}
    if(key!=='desert'||plane.dustPlayed||!window.JoltDesert)return;
    if(window.JoltRace?.active?.()){plane.dustPlayed=true;dust=[];pendingDust=[];return;}
-   plane.dustPlayed=true;dust=dustScene(x,z,heading,terrain,(xx,zz)=>window.JoltDesert.surface(xx,zz),plane.bank>0?-1:1,window.JoltDesert.course,speed);if(dust.length)window.JoltAudio?.skyAccent?.('flyby-burst',dust[0]);
+   plane.dustPlayed=true;dust=dustScene(x,z,heading,terrain,(xx,zz)=>window.JoltDesert.surface(xx,zz),plane.bank>0?-1:1,window.JoltDesert.course,speed);if(dust.length){window.JoltAudio?.skyAccent?.('flyby-burst',dust[0]);shared()?.publish('dust-cues',{style:'air',points:dust});}
  }
  function framing(a,camera,target){if(!a)return 0;const vx=target.x-camera.x,vz=target.z-camera.z,vh=Math.hypot(vx,vz),dx=a.x-camera.x,dz=a.z-camera.z,dh=Math.hypot(dx,dz);if(vh<.15||dh<1)return 0;const facing=(dx*vx+dz*vz)/(dh*vh);if(facing<.46)return 0;const base=Math.atan2(target.y-camera.y,vh),elevation=Math.atan2(a.y-camera.y,dh);return clamp(elevation-base-.30,0,.19)*smooth(.46,.79,facing)*(1-smooth(550,900,a.distance));}
  window.JoltAirTraffic={update,flight,sample,framing,inView,stageVisible,routeFrame,dustScene,takeDust(){const q=pendingDust;pendingDust=[];return q;},current:()=>last,force(kind='jumbo'){force=kind;plane=null;dust=[];pendingDust=[];last=null;}};
