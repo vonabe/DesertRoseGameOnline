@@ -1,0 +1,111 @@
+/* Winter weather from local 3-D particles and world-anchored snow crystals.
+ * Visual-only: no physics, network traffic, DOM interception or screen tint.
+ * Camera matrices are the same ones used for the rendered scene. */
+(function(root){
+ 'use strict';
+ const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n)),mix=(a,b,t)=>a+(b-a)*t;
+ const fract=x=>x-Math.floor(x);
+ function hash(x,z,s=0){let a=(Math.imul(x|0,374761393)+Math.imul(z|0,668265263)+Math.imul(s|0,1274126177))|0;a=Math.imul(a^(a>>>13),1274126177);return ((a^(a>>>16))>>>0)/4294967296;}
+ // Column-major LibGDX view-projection. q is view depth (positive in front of camera).
+ function project(m,x,y,z,w,h,out){const q=m[3]*x+m[7]*y+m[11]*z+m[15];if(q<.24)return false;const ox=(m[0]*x+m[4]*y+m[8]*z+m[12])/q,oy=(m[1]*x+m[5]*y+m[9]*z+m[13])/q;
+   if(Math.abs(ox)>1.12||Math.abs(oy)>1.12)return false;out[0]=(ox*.5+.5)*w;out[1]=(.5-oy*.5)*h;out[2]=q;return true;}
+ // The two lamps illuminate separate, widening volumes; a flake away from the lamps
+ // remains soft bluish white while illuminated grains become ivory and much brighter.
+ const lampGeometry=()=>root.JoltVehicleSelect?.current?.()==='buggy'?{side:.18,y:-.16,z:1.98}:{side:.745,y:-.312,z:1.98};
+ function lampAt(body,x,y,z,lamps=lampGeometry()){
+   if(!body?.length)return 0;const dx=x-body[12],dy=y-body[13],dz=z-body[14];
+   const f=dx*body[8]+dy*body[9]+dz*body[10]-lamps.z;if(f<.25||f>46)return 0;
+   const r=dx*body[0]+dy*body[1]+dz*body[2],u=dx*body[4]+dy*body[5]+dz*body[6]-lamps.y,spread=.44+f*.23;
+   const side=Math.min(Math.abs(r-lamps.side),Math.abs(r+lamps.side))/spread,vert=Math.abs(u+f*.075)/(.67+f*.09);
+   return Math.exp(-1.6*side*side-1.6*vert*vert)*clamp(1-f/46)*Math.min(1,f*2.7);
+ }
+ function createField(){const flakes=[];let seed=3189413,prev=null,clock=0;
+   const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)|0)>>>0)/4294967296;
+   // Two scales to keep enough nearby flakes while covering a large volume in depth.
+   const layers=[{count:330,r:13,h:11,scale:.82},{count:600,r:34,h:25,scale:1.04}];
+   function reset(camera,terrain){flakes.length=0;for(const layer of layers)for(let k=0;k<layer.count;k++){
+     const x=camera[0]+(rand()*2-1)*layer.r,z=camera[2]+(rand()*2-1)*layer.r,ground=terrain?.(x,z),lo=Math.max(camera[1]-layer.h,Number.isFinite(ground)?ground+.06:camera[1]-layer.h),hi=camera[1]+layer.h;
+     flakes.push({layer,x,y:lo+rand()*Math.max(0,hi-lo),z,s:.009+rand()*.024,sink:.55+rand()*1.8,bias:(rand()-.5)*1.1,phase:rand()*Math.PI*2,freq:.45+rand()*1.3,px:NaN,py:NaN,blocked:lo>=hi});
+   }prev=camera.slice();}
+   function step(camera,dt,terrain,tier=0){if(!prev||Math.hypot(camera[0]-prev[0],camera[1]-prev[1],camera[2]-prev[2])>28)reset(camera,terrain);prev=camera.slice();dt=clamp(dt,0,.065);clock+=dt;
+     const wind=.64+.34*Math.sin(clock*.27),active=[];for(let i=0;i<flakes.length;i++){const p=flakes[i];const {r,h}=p.layer;
+       // Preserve the close snowfall. At low frame rates reduce only fill rate
+       // and far particle count, without changing their physical wind speed.
+       if(tier===1&&i>=240&&i%3===0||tier>=2&&(i>=240&&i%2===0||i<240&&i%5===0))continue;
+       active.push(p);
+       p.x+=(wind+p.bias+Math.sin(p.phase+clock*p.freq)*.8)*dt;p.z+=(.24+Math.cos(p.phase+clock*p.freq*.77)*.51)*dt;p.y-=(p.sink+.18*Math.sin(clock*p.freq*1.7+p.phase))*dt;
+       let recycle=false;const wrap=(v,min,max)=>{if(v>=min&&v<max)return v;recycle=true;return min+((v-min)%(max-min)+(max-min))%(max-min)};
+       p.x=wrap(p.x,camera[0]-r,camera[0]+r);p.z=wrap(p.z,camera[2]-r,camera[2]+r);p.y=wrap(p.y,camera[1]-h,camera[1]+h);
+       const floor=terrain?.(p.x,p.z);p.blocked=Number.isFinite(floor)&&floor+.06>=camera[1]+h;if(!p.blocked&&Number.isFinite(floor)&&p.y<floor+.06){p.y=camera[1]+h*(.82+.17*rand());recycle=true;}
+       if(recycle)p.px=p.py=NaN;
+     }return active;
+   }
+   return {step,reset,clear(){flakes.length=0;prev=null;},get count(){return flakes.length}};
+ }
+ let canvas,g,field=createField(),visible=false,lastReport=-1;
+ function init(){if(canvas||!root.document?.body)return Boolean(canvas);canvas=document.createElement('canvas');canvas.id='winter-weather';canvas.setAttribute('aria-hidden','true');canvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;display:none';document.body.append(canvas);g=canvas.getContext('2d',{alpha:true});return !!g;}
+ function allowed(){const s=root.JoltLobby?.screen?.();return !root.document?.hidden&&(!s||s==='play'||s==='spectate');}
+ function hide(){if(canvas)canvas.style.display='none';if(visible){visible=false;field.clear();if(root.document)document.documentElement.dataset.joltWinterWeather='off';}}
+ function sprite(warm){const c=document.createElement('canvas');c.width=c.height=64;const a=c.getContext('2d'),grad=a.createRadialGradient(32,32,1,32,32,31);grad.addColorStop(0,warm?'rgba(255,251,232,1)':'rgba(249,252,255,.97)');grad.addColorStop(.21,warm?'rgba(255,247,218,.95)':'rgba(245,250,255,.92)');grad.addColorStop(.48,warm?'rgba(255,240,206,.38)':'rgba(228,243,255,.38)');grad.addColorStop(1,'rgba(226,241,255,0)');a.fillStyle=grad;a.fillRect(0,0,64,64);return c;}
+ let coldSprite,litSprite;
+ const temp=[0,0,0],temp2=[0,0,0];
+ function carMask(m,b,w,h,mode){if(!b?.length||mode===3)return null;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,q=0,n=0;
+   for(const a of [-1.22,1.22])for(const u of [-.50,1.08])for(const f of [-1.85,1.85]){const x=b[12]+b[0]*a+b[4]*u+b[8]*f,y=b[13]+b[1]*a+b[5]*u+b[9]*f,z=b[14]+b[2]*a+b[6]*u+b[10]*f;if(!project(m,x,y,z,w,h,temp))continue;x0=Math.min(x0,temp[0]);y0=Math.min(y0,temp[1]);x1=Math.max(x1,temp[0]);y1=Math.max(y1,temp[1]);q+=temp[2];n++;}
+   return n===8?{x0:x0+8,x1:x1-8,y0:y0+10,y1:y1-8,q:q/n+1.6}:null;
+ }
+ function obstructed(mask,p){return mask&&p[2]>mask.q&&p[0]>=mask.x0&&p[0]<=mask.x1&&p[1]>=mask.y0&&p[1]<=mask.y1;}
+ // Snow micro-crystal positions are world-locked and jittered deterministically on a
+ // grid. A *view-dependent* glint appears on a sparse subset on moving lights; never
+ // a star field stuck in screen coordinates. Ice is darker and relatively smoother.
+ function renderGlints(m,b,camera,w,h,terrain,surface,mask,lamps,tier=0){if(!b?.length||!terrain||!surface)return 0;
+   const px=b[12],pz=b[14],fx=b[8],fz=b[10],len=Math.hypot(fx,fz);if(len<.2||Math.hypot(px-camera[0],pz-camera[2])>55)return 0;
+   const dx=fx/len,dz=fz/len,step=tier===2?1.26:tier===1?1.03:.86,range=33;
+   const endX=px+dx*range,endZ=pz+dz*range,minX=Math.floor((Math.min(px,endX)-9)/step),maxX=Math.ceil((Math.max(px,endX)+9)/step),minZ=Math.floor((Math.min(pz,endZ)-9)/step),maxZ=Math.ceil((Math.max(pz,endZ)+9)/step);
+   let count=0;
+   for(let iz=minZ;iz<=maxZ;iz++)for(let ix=minX;ix<=maxX;ix++){
+     const s=hash(ix,iz,9);if(s<.30)continue;const x=(ix+.12+.76*hash(ix,iz,1))*step,z=(iz+.12+.76*hash(ix,iz,2))*step;
+     const along=(x-px)*dx+(z-pz)*dz,lateral=(z-pz)*dx-(x-px)*dz;if(along<2.1||along>range||Math.abs(lateral)>.65+along*.235)continue;
+     const kind=surface(x,z);if(kind!=='snow'&&kind!=='ice')continue;if(kind==='ice'&&s<.81)continue;
+     const y=terrain(x,z)+.035;if(!Number.isFinite(y))continue;const light=lampAt(b,x,y,z,lamps);if(light<.07||!project(m,x,y,z,w,h,temp2)||obstructed(mask,temp2))continue;
+     // Infer the light-view bisector then sample a randomly oriented micro-facet.
+     const vx=camera[0]-x,vy=camera[1]-y,vz=camera[2]-z,vl=Math.hypot(vx,vy,vz)||1,lx=px+dx*lamps.z-x,ly=b[13]+lamps.y-y,lz=pz+dz*lamps.z-z,ll=Math.hypot(lx,ly,lz)||1;
+     const hx=vx/vl+lx/ll,hy=vy/vl+ly/ll,hz=vz/vl+lz/ll,hl=Math.hypot(hx,hy,hz)||1;
+     const phi=hash(ix,iz,5)*Math.PI*2,tilt=.20+.68*hash(ix,iz,6),normalY=Math.sqrt(1-tilt*tilt),dot=(Math.cos(phi)*tilt*hx+normalY*hy+Math.sin(phi)*tilt*hz)/hl;
+     const sh=clamp((dot-.73)/.27)**2.1;if(sh*.7*light<.038)continue;
+     // Eliminate obvious floating sparkles behind ridges, where neither eye nor headlamp can see them.
+     if(terrain(mix(camera[0],x,.55),mix(camera[2],z,.55))>mix(camera[1],y,.55)+.12)continue;
+     const size=clamp((.55+sh*.8)*18/temp2[2],.55,2.1);g.globalAlpha=clamp(light*sh*.85,.025,.75);g.fillStyle=kind==='ice'?'#d8f6ff':'#fff7dd';g.fillRect(temp2[0]-size*.5,temp2[1]-size*.32,size,size*.64);count++;
+   }return count;
+ }
+ function render(state){const {active,matrix:m,camera,body,mode}=state||{};if(!active||!camera?.every(Number.isFinite)||!m?.length||!allowed()){hide();return;}
+   if(!init()||!g)return;
+   if(!coldSprite){coldSprite=sprite(false);litSprite=sprite(true)}
+   const source=document.getElementById('canvas'),box=source?.getBoundingClientRect();const w=box?.width||root.innerWidth,h=box?.height||root.innerHeight;if(!w||!h)return;
+   const tier=root.JoltWinterQuality?.level?.()||0,dpr=Math.min(tier===2?1.0:tier===1?1.25:1.6,root.devicePixelRatio||1);if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
+   canvas.style.inset='auto';canvas.style.left=(box?.left||0)+'px';canvas.style.top=(box?.top||0)+'px';canvas.style.width=w+'px';canvas.style.height=h+'px';canvas.style.display='block';visible=true;g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+   const terrain=state.terrain||root.JoltWinter?.height,surface=state.surface||root.JoltWinter?.surface,dt=state.dt||0,mask=carMask(m,body,w,h,mode);
+   // Current game lights are normally always on. Honor an explicit per-frame
+   // flag (and the current lamp telemetry) so future toggles are respected.
+   let headlights=state.headlights!==false;if(state.headlights===undefined){try{headlights=JSON.parse(document.documentElement.dataset.joltLights||'{}').headlights!==false}catch{}}
+   const lamps=lampGeometry(),crystals=headlights?renderGlints(m,body,camera,w,h,terrain,surface,mask,lamps,tier):0;let draw=0,lit=0;const flakes=field.step(camera,dt,terrain,tier);
+   // Project depth, use different opacity/size at each distance and integrate the
+   // camera motion into very short exposure streaks, not an exaggerated rain shader.
+   for(const p of flakes){if(p.blocked||!project(m,p.x,p.y,p.z,w,h,temp)||obstructed(mask,temp)){p.px=p.py=NaN;continue;}
+     const x=temp[0],y=temp[1],depth=temp[2];if(depth>58)continue;
+     const beam=headlights?lampAt(body,p.x,p.y,p.z,lamps):0,scale=clamp(p.s*h/depth*p.layer.scale,.50,5.6),size=scale*(1+.35*beam);
+     const fog=clamp(1-depth/63),nearFade=clamp(depth/.9),opacity=(.29+.40*beam)*fog*nearFade*(.74+.26*Math.cos(p.phase));
+     g.globalAlpha=opacity;const spr=beam>.14?litSprite:coldSprite;
+     const motion=Number.isFinite(p.px)?Math.hypot(x-p.px,y-p.py):0;
+     if(motion>1.5&&motion<70&&dt>.001){const stretch=Math.min(11,motion*.34),angle=Math.atan2(y-p.py,x-p.px);g.save();g.translate(x,y);g.rotate(angle);g.drawImage(spr,-size*.5-stretch,-size*.5,size+stretch,size);g.restore();}
+     else g.drawImage(spr,x-size/2,y-size/2,size,size);
+     if(beam>.15)lit++;p.px=x;p.py=y;draw++;
+   }
+   g.globalAlpha=1;
+   // The original instrument panel lives on the scene canvas, not in HTML; leave
+   // its text readable, as well as minimap and bottom speed/navigation strip.
+   g.clearRect(0,0,Math.min(w,340),Math.min(h,192));g.clearRect(Math.max(0,w-224),0,224,112);g.clearRect(0,Math.max(0,h-82),w,82);
+   const now=root.performance?.now?.()??Date.now();if(now-lastReport>240){lastReport=now;document.documentElement.dataset.joltWinterWeather=JSON.stringify({active:true,particles:flakes.length,drawn:draw,lit,crystals,quality:tier});}
+ }
+ if(root.document){document.addEventListener('visibilitychange',()=>{if(document.hidden)hide()});if(typeof root.MutationObserver==='function'){const observer=new root.MutationObserver(()=>{if(!allowed())hide()});observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-jolt-lobby']});}}
+ root.JoltWinterWeather={render,hide,project,lampAt,createField};
+})(typeof window==='undefined'?globalThis:window);

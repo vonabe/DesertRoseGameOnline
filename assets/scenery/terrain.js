@@ -2,6 +2,7 @@
 (() => {
  const d=window.JoltTerrainData,{nx,nz,x0,z0,step,points,heights}=d,clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
  function height(x,z){
+   if(window.JoltWinter?.contains(x,z))return window.JoltWinter.height(x,z);
    if(x>1500&&window.JoltDesert)return window.JoltDesert.height(x,z);
    if(x>300)return 0;
    const fx=clamp((x-x0)/step,0,nx-1.00001),fz=clamp((z-z0)/step,0,nz-1.00001),i=Math.floor(fx),j=Math.floor(fz),u=fx-i,v=fz-j;

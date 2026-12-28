@@ -4,7 +4,7 @@ i:b:/audio/engine-low.wav:74052:1
 i:b:/audio/ATTRIBUTION.txt:1510:1
 i:b:/audio/tire.wav:262440:1
 i:b:/audio/road.wav:264644:1
-i:b:/audio/spatial.js:27048:1
+i:b:/audio/spatial.js:28286:1
 i:b:/audio/engine-high.wav:52174:1
 i:b:/car/sport-body.g3dj:182873:1
 i:b:/car/sport-wheel-mirror.g3dj:155038:1
@@ -25,7 +25,7 @@ i:b:/sky/pz.jpg:80724:1
 i:b:/sky/px.jpg:79894:1
 i:b:/sky/nz.jpg:86193:1
 c:b:/com/badlogic/gdx/graphics/g3d/shaders/depth.vertex.glsl:2931:1
-c:b:/com/badlogic/gdx/graphics/g3d/shaders/default.fragment.glsl:17721:1
+c:b:/com/badlogic/gdx/graphics/g3d/shaders/default.fragment.glsl:22461:1
 c:b:/com/badlogic/gdx/graphics/g3d/shaders/depth.fragment.glsl:869:1
 c:b:/com/badlogic/gdx/utils/lsans-15.png:10270:1
 c:b:/com/badlogic/gdx/graphics/g3d/shaders/default.vertex.glsl:9214:1
@@ -170,3 +170,18 @@ i:b:/scenery/sky-effect.g3dj:40233:1
 i:b:/fx/cinematic-fire.png:85624:1
 i:b:/fx/cinematic-smoke.png:73807:1
 i:b:/audio/cinematic-impact.wav:264678:1
+i:b:/winter/decor-fir-b-far.g3dj:132292:1
+i:b:/winter/decor-fir-b-near.g3dj:766732:1
+i:b:/winter/decor-fir-a-near.g3dj:780954:1
+i:b:/winter/decor-fir-a-far.g3dj:132238:1
+i:b:/winter/decor-needles.png:568614:1
+i:b:/winter/decor-holiday-far.g3dj:230525:1
+i:b:/winter/decor-gifts-far.g3dj:23691:1
+i:b:/winter/decor-gifts-near.g3dj:54005:1
+i:b:/winter/decor-holiday-near.g3dj:1081843:1
+i:b:/winter/sky/ny.jpg:13549:1
+i:b:/winter/sky/py.jpg:67060:1
+i:b:/winter/sky/nx.jpg:67144:1
+i:b:/winter/sky/pz.jpg:60417:1
+i:b:/winter/sky/px.jpg:56834:1
+i:b:/winter/sky/nz.jpg:57699:1

@@ -1,9 +1,9 @@
 /* One entry point for solo rooms and direct WebRTC rooms. The game keeps its own fixed-step simulation. */
 (()=>{
 'use strict';
-const q=new URLSearchParams(location.search),ROOM_PROTOCOL='ready-laps-spectator-radio-2';
+const q=new URLSearchParams(location.search),ROOM_PROTOCOL='ready-laps-spectator-radio-winter-3';
 if(window.JoltDev?.enabled!==false&&[...q.keys()].some(k=>k.endsWith('-test')||k.endsWith('-audit')||k==='stability-audit'))return;
-const routes=[['track','Горное кольцо · 2,1 км'],['desert','Пустыня · рейд 30 км'],['highway','Шоссе · свободная езда'],['yard','Полигон · свободная езда']];
+const routes=[['track','Горное кольцо · 2,1 км'],['desert','Пустыня · рейд 30 км'],['winter','❄ Морозная долина · 22 км'],['highway','Шоссе · свободная езда'],['yard','Полигон · свободная езда']];
 const cars=[['buggy','Раллийный багги'],['ferrari','Ferrari 458']];
 const levels=[['easy','Новичок'],['sport','Спорт'],['pro','Профи']];
 const phy=[['sport','Спорт · помощники'],['jolt','Jolt']];
@@ -58,7 +58,8 @@ function removeDepartedPeers(){
  }
  if(changed)syncPrepare();
 }
-const isRace=()=>['track','desert'].includes(config.route);
+const isRace=()=>['track','desert','winter'].includes(config.route);
+const hasLaps=()=>config.route==='track'||config.route==='winter';
 const showAudio=(paused)=>{window.JoltAudio?.setPaused(paused);window.JoltRadio?.setPaused(paused);};
 function clearPrepare(){clearInterval(prepareTimer);prepareTimer=0}
 function restoreSettings(){for(const [node,parent,next] of mounted.splice(0))if(parent)parent.insertBefore(node,next?.parentNode===parent?next:null)}
@@ -170,7 +171,7 @@ function displayRows(box){
 function formatTime(v){const t=Math.max(0,Number(v)||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+'.'+Math.floor((t%1)*10)}
 function render(){
  restoreSettings();root.replaceChildren();let wrap=el('div',undefined,'shell');root.append(wrap);
- let brand=el('div',undefined,'brand');brand.append(el('span','DESERT ROSE · DRIVE LAB'),el('small','RACING / 0.92'));wrap.append(brand);
+ let brand=el('div',undefined,'brand');brand.append(el('span','DESERT ROSE · DRIVE LAB'),el('small','RACING / 0.93'));wrap.append(brand);
  if(screen==='home'){
    wrap.append(el('h1','Выбери режим'),el('p','Свободная дорога. Твоя машина. Твои правила.'));
    const choices=el('div',undefined,'choices');
@@ -205,7 +206,7 @@ function render(){
    const watch=btn('Наблюдать за гонкой',()=>setScreen('spectate'));watch.id='jolt-watch-race';watch.disabled=!hasUnfinished();a.append(watch,btn(mode==='online'?'Выйти из комнаты':'Главное меню',mode==='online'?()=>leaveToBrowser():goHome,'quiet'));return;
  }
  if(screen==='prepare'){
-   wrap.classList.add('narrow');wrap.append(el('h1','Подготовка заезда'),el('p',routeName(config.route)+' · '+nameFrom(cars,config.car)+(config.route==='track'?' · Кругов: '+config.laps:'')));
+   wrap.classList.add('narrow');wrap.append(el('h1','Подготовка заезда'),el('p',routeName(config.route)+' · '+nameFrom(cars,config.car)+(hasLaps()?' · Кругов: '+config.laps:'')));
    const status=el('div',undefined,'notice');status.id='jolt-prepare-status';wrap.append(status);
    if(mode==='online'){const panel=el('div',undefined,'panel');panel.append(el('h2','Готовность игроков'));const head=el('div',undefined,'player-status-row player-status-head');head.append(el('span','Игрок'),el('span','Статус'),el('span','Пинг'));const table=el('div',undefined,'roster');table.id='jolt-prepare-roster';panel.append(head,table);wrap.append(panel);}
    let row=actions(wrap);if(mode==='online'&&isHost()){const start=btn('Начать заезд',startPrepared,'primary');start.id='jolt-prepared-start';start.disabled=!allLoaded();row.append(start)}
@@ -215,8 +216,8 @@ function render(){
  const room=el('div',undefined,'room'),left=el('div',undefined,'panel'),right=el('div',undefined,'panel');room.append(left,right);wrap.append(room);
  left.append(el('h2','Настройки заезда'));
  const editable=mode==='solo'||isHost(),f=el('div',undefined,'form');
- if(editable)f.append(options('Карта',routes,'route',busy||launching),options('Автомобиль',cars,'car',busy||launching),options('Физика',phy,'physics',busy||launching),options('Соперники (боты)',Array.from({length:8},(_,i)=>[String(i),i?String(i):'0 · без ботов']),'bots',busy||launching||!isRace()),options('Сложность',levels,'difficulty',busy||launching||!isRace()||!config.bots),options('Количество кругов',Array.from({length:10},(_,i)=>[String(i+1),String(i+1)]),'laps',busy||launching||config.route!=='track'));
- else for(const [title,value] of [['Карта',routeName(config.route)],['Автомобиль',nameFrom(cars,config.car)],['Физика',nameFrom(phy,config.physics)],['Боты',isRace()?String(config.bots):'—'],['Сложность',nameFrom(levels,config.difficulty)],['Количество кругов',config.route==='track'?String(config.laps):'—']]){const field=el('div',undefined,'readonly');field.append(el('span',title),el('strong',value));f.append(field)}
+ if(editable)f.append(options('Карта',routes,'route',busy||launching),options('Автомобиль',cars,'car',busy||launching),options('Физика',phy,'physics',busy||launching),options('Соперники (боты)',Array.from({length:8},(_,i)=>[String(i),i?String(i):'0 · без ботов']),'bots',busy||launching||!isRace()),options('Сложность',levels,'difficulty',busy||launching||!isRace()||!config.bots),options('Количество кругов',Array.from({length:10},(_,i)=>[String(i+1),String(i+1)]),'laps',busy||launching||!hasLaps()));
+ else for(const [title,value] of [['Карта',routeName(config.route)],['Автомобиль',nameFrom(cars,config.car)],['Физика',nameFrom(phy,config.physics)],['Боты',isRace()?String(config.bots):'—'],['Сложность',nameFrom(levels,config.difficulty)],['Количество кругов',hasLaps()?String(config.laps):'—']]){const field=el('div',undefined,'readonly');field.append(el('span',title),el('strong',value));f.append(field)}
  left.append(f);
  const a=actions(left);
  if(editable){let start=btn(mode==='online'?'Подготовить заезд':isRace()?'Начать заезд':'Начать свободную езду',()=>mode==='online'?hostLaunch():launch(config,'solo-'+Date.now()),'primary');start.id='jolt-room-start';start.disabled=!canStart();a.append(start)}
@@ -229,7 +230,7 @@ function launch(cfg,id,players=[]){
  clearPrepare();window.JoltWorldEvents?.reset(id,mode==='online'?(isHost()?'host':'guest'):'none',data=>phase==='running'&&net()?.broadcast(data));
  window.JoltRemoteCars?.reset();slots=Array.isArray(players)?[...new Set(players.filter(x=>typeof x==='string'&&x!=='host'))].slice(0,4):[];departed.clear();rosterReady.clear();hostReady=false;
  config=clean(cfg);save();round=id;phase='prepare';window.JoltRadio?.setRoomRound?.(mode==='online'?id:null,isHost()?'host':'guest',data=>net()?.broadcast(data));localReady=false;raceRequested=false;ready.clear();remotes.clear();seqs.clear();localProgress=0;localFinish=null;netSeq=0;lastSentAt=0;finishShown=false;resetSpectator();standings=[];active=true;notice='Подготавливаем карту…';prepareSince=performance.now();setScreen('prepare');prepareTimer=setInterval(prepareStatus,1000);
- window.JoltRace.stop();window.JoltRace.setOptions?.({bots:isRace()&&!(mode==='online'&&isGuest())?config.bots:0,difficulty:config.difficulty,laps:config.route==='track'?config.laps:1});
+ window.JoltRace.stop();window.JoltRace.setOptions?.({bots:isRace()&&!(mode==='online'&&isGuest())?config.bots:0,difficulty:config.difficulty,laps:hasLaps()?config.laps:1});
  if(window.JoltNative.enabled()!==(config.physics==='jolt'))document.querySelector('#jolt-native-mode')?.click();
  if(window.JoltVehicleSelect.current()!==config.car)window.JoltVehicleSelect.request(config.car);
  window.JoltRoute.request(config.route);
@@ -355,7 +356,7 @@ window.addEventListener('keydown',e=>{
  if(e.code==='Escape'&&!e.repeat){e.stopImmediatePropagation();e.preventDefault();toggle();return}
  if(screen==='spectate'&&!e.repeat&&['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code)){e.stopImmediatePropagation();e.preventDefault();cycleSpectator(e.code==='ArrowLeft'||e.code==='KeyA'?-1:1);return}
  if(e.code==='KeyR'&&(screen==='play'||screen==='spectate')){e.stopImmediatePropagation();e.preventDefault();if(!e.repeat&&!finishShown)window.JoltRoute?.requestRestore();return}
- if(mode==='online'&&active&&['KeyF','KeyH','KeyP','KeyJ','KeyT','KeyU'].includes(e.code)){e.stopImmediatePropagation();e.preventDefault()}
+ if(mode==='online'&&active&&['KeyF','KeyH','KeyP','KeyJ','KeyK','KeyT','KeyU'].includes(e.code)){e.stopImmediatePropagation();e.preventDefault()}
 },true);
 net()?.on('message',netMessage);net()?.on('state',remoteState);
 net()?.on('status',state=>{
@@ -374,7 +375,7 @@ net()?.on('status',state=>{
  if(phase==='prepare'){if(mode==='online'&&n===0&&localReady&&!isHost()){notice='Связь потеряна. Вернись в список комнат.';prepareStatus()}else tryGo();}
 });
 window.JoltSignal?.on('rooms',()=>{if(mode==='online'&&screen==='connect'&&window.JoltSignal.state().user&&!busy)render()});
-window.JoltSignal?.on('room',r=>{if(mode!=='online')return;if(!window.JoltSignal.state().host&&phase==='idle')config=clean({...r.config,laps:config.laps});if((screen==='room'||screen==='connect')&&!busy)render()});
+window.JoltSignal?.on('room',r=>{if(mode!=='online')return;if(!window.JoltSignal.state().host&&phase==='idle'&&hostVersion!==ROOM_PROTOCOL)config=clean({...r.config,laps:config.laps});if((screen==='room'||screen==='connect')&&!busy)render()});
 window.JoltSignal?.on('roster',()=>{if(mode==='online'&&screen==='room'&&!busy)render();else if(screen==='prepare')prepareStatus()});
 window.JoltSignal?.on('status',st=>{if(mode==='online'&&(screen==='room'||screen==='connect')){setStatus(st.notice);if(!st.user&&screen==='connect'&&!busy)render()}});
 window.JoltSignal?.on('closed',message=>{if(mode==='online'){resetRound();notice=message;setScreen('connect')}});

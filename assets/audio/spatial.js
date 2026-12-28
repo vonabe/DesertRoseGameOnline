@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  let ctx,master,limiter,starting=false,muted=false,paused=false,ready=false,error=null,lastFrame=null;
+  let ctx,master,limiter,snowAudio,snowUnavailable=false,starting=false,muted=false,paused=false,ready=false,error=null,lastFrame=null;
   let volume=65;try{const saved=localStorage.getItem('jolt-master-volume');if(saved!==null&&Number.isFinite(+saved))volume=Math.max(0,Math.min(100,+saved));}catch(e){}
   const level=()=>muted||paused||document.hidden?0:.70*volume/100;
   const panel=document.createElement('div');panel.id='jolt-volume';panel.style='position:fixed;left:13px;top:265px;width:210px;padding:8px 12px;border-radius:4px;background:rgba(15,27,42,.75);color:#e2f8ff;z-index:5;font:13px system-ui;';
@@ -74,7 +74,7 @@
     const lateral=Math.abs(w.side||0),spin=Math.abs(w.slip||0),slip=Math.hypot(lateral,spin*.85);
     // Slip velocity in m/s, rather than engine rpm or steering angle. A locked/slipping wheel sounds even at low vehicle speed.
     const intensity=clamp((slip-.65)/9,0,1),load=clamp(w.load??1,.12,1),amp=Math.pow(intensity,.72)*Math.sqrt(load);
-    const paved=w.surface==="road";return{rubber:paved?amp*.22:0,gravel:paved?0:amp*.21,base:paved?amp*.075:0,intensity};
+    const paved=w.surface==="road",winter=w.surface==="snow"||w.surface==="ice";return{rubber:paved?amp*.22:0,gravel:paved||winter?0:amp*.21,base:paved?amp*.075:0,intensity};
   }
   async function begin(){
     if(ctx&&ctx.state==='suspended'){try{await ctx.resume()}catch(e){}}
@@ -210,9 +210,15 @@
     const whineHz=clamp(100+(speed/3.6)*ratio*15,100,1500);
     const whineVolume=drive.gear>0&&speed>7?(.010+.020*load)*clamp(speed/60,0,1)*(shifting?.18:1):0;
     smooth(whineGain.gain,whineVolume*(buggy?.32:1),.07);smooth(whineOsc.frequency,whineHz,.05);smooth(whineOvertone.frequency,whineHz*2.03,.05);
-    const rolling=clamp(speed/220,0,1)*.13+(window.JoltNitro?.active()?.065:0);smooth(road.gain.gain,rolling,.16);smooth(road.source.playbackRate,.68+.85*clamp(speed/180,0,1),.14);
+    const winter=!!window.JoltWinter?.active;
+    if(winter){
+      // Do not spend memory or HRTF processing on four winter voices on other maps.
+      if(!snowAudio&&!snowUnavailable&&window.JoltSnowAudio)try{snowAudio=window.JoltSnowAudio.create(ctx,master)}catch(e){snowUnavailable=true;console.warn('Winter tire audio:',e)}
+      snowAudio?.update(wheelStates,speed);
+    }else if(snowAudio){snowAudio.stop();snowAudio=null;}
+    const rolling=(winter?0:clamp(speed/220,0,1)*.13)+(window.JoltNitro?.active()?.065:0);smooth(road.gain.gain,rolling,.16);smooth(road.source.playbackRate,.68+.85*clamp(speed/180,0,1),.14);
     smooth(master.gain,level(),.06);
-    const info={context:ctx.state,panners:5,rpm,audioRpm:r,speed,gear:drive.gear,clutch:drive.clutch,shifting,events,load,whineHz,whineVolume,traction:window.joltPowertrain.traction(),slip,profile:buggy?"buggy-four-cylinder":"ferrari",anchors:[engineAnchors[low],engineAnchors[low+1]],sampleMix:weights.map(v=>+v.toFixed(2)),engineGain:+((gasGain*Math.sqrt(load)+coastGain*Math.sqrt(1-load))*collisionDuck).toFixed(3),tireGain:skid,tireMix:mixes.map(({rubber,gravel,base,intensity})=>({rubber,gravel,base,intensity})),muted,hitCount,scrapeCount,hitActive,scrapeActive,scrapeGain:scrapeVoice?.gain.gain.value||0};
+    const info={context:ctx.state,panners:5,rpm,audioRpm:r,speed,gear:drive.gear,clutch:drive.clutch,shifting,events,load,whineHz,whineVolume,traction:window.joltPowertrain.traction(),slip,profile:buggy?"buggy-four-cylinder":"ferrari",anchors:[engineAnchors[low],engineAnchors[low+1]],sampleMix:weights.map(v=>+v.toFixed(2)),engineGain:+((gasGain*Math.sqrt(load)+coastGain*Math.sqrt(1-load))*collisionDuck).toFixed(3),tireGain:skid,tireMix:mixes.map(({rubber,gravel,base,intensity})=>({rubber,gravel,base,intensity})),muted,winterMix:winter?snowAudio?.status():null,hitCount,scrapeCount,hitActive,scrapeActive,scrapeGain:scrapeVoice?.gain.gain.value||0};
     document.documentElement.dataset.joltAudioFrame=JSON.stringify(info);
     history.push(info);if(history.length>180)history.shift();
     if(history.length%6===0||history.length===180)document.documentElement.dataset.joltAudioTrace=JSON.stringify(history.slice(-120));
@@ -230,13 +236,13 @@
   }
   function skyAccent(kind,a){if(!ready||paused||muted||document.hidden)return;const b=kind==='sky-sparks'?sparkBuffer:kind==='sky-whoosh'?whooshBuffer:kind==='ground-burst'?boomBuffer:burstBuffer,p=kind==='sky-whoosh'||kind==='sky-sparks'?skyPanner:boomPanner;if(!b||!p)return;window.JoltRadio?.duckFor(.72,kind==='ground-burst'?1.5:kind==='sky-whoosh'?1.2:1.9);position(p,a.x,a.y,a.z);const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=b;src.playbackRate.value=.95+Math.random()*.09;gain.gain.value=kind==='sky-sparks'?1.22:kind==='sky-whoosh'?.98:kind==='ground-burst'?1.65:.84;src.connect(gain);gain.connect(p);src.onended=()=>{src.disconnect();gain.disconnect();};src.start();document.documentElement.dataset.joltSkyAccent=JSON.stringify({kind,x:a.x,y:a.y,z:a.z});}
   function dustAccent(a){if(!ready||paused||muted||document.hidden||!dustBuffer)return;window.JoltRadio?.duckFor(.55,.65);position(dustPanner,a.x,a.y,a.z);const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=dustBuffer;src.playbackRate.value=.88+Math.random()*.23;gain.gain.value=.58+Math.random()*.12;src.connect(gain);gain.connect(dustPanner);src.onended=()=>{src.disconnect();gain.disconnect();};src.start();}
-  function silence(){if(!ctx)return;hitUntil=0;scrapeUntil=0;shiftUntil=0;overrunUntil=0;lastThrottle=0;previousGear=0;previousShifting=false;shiftPending=false;wheelStates=[];for(const v of [...bank,...buggyBank,...tire,...squeal,...gravel,road,scrapeVoice,airlinerVoice,jetVoice].filter(Boolean))smooth(v.gain.gain,0,.02);for(const n of [onGain,offGain,whineGain,revCutDepth].filter(Boolean))smooth(n.gain,0,.02);if(master)smooth(master.gain,0,.015);}
+  function silence(){if(!ctx)return;snowAudio?.silence();hitUntil=0;scrapeUntil=0;shiftUntil=0;overrunUntil=0;lastThrottle=0;previousGear=0;previousShifting=false;shiftPending=false;wheelStates=[];for(const v of [...bank,...buggyBank,...tire,...squeal,...gravel,road,scrapeVoice,airlinerVoice,jetVoice].filter(Boolean))smooth(v.gain.gain,0,.02);for(const n of [onGain,offGain,whineGain,revCutDepth].filter(Boolean))smooth(n.gain,0,.02);if(master)smooth(master.gain,0,.015);}
   document.addEventListener('visibilitychange',()=>{if(document.hidden)silence();updateLabel();});
   window.JoltAudio={collision,skyAccent,dustAccent,aircraft(a){airlinerState=a;if(!a)document.documentElement.dataset.joltAirlinerAudio=JSON.stringify({gain:0,active:false});updateAircraft();},setPaused(v){const next=!!v;if(next===paused)return;paused=next;if(paused)silence();updateLabel();},tireState(w){wheelStates=w||[]},tireMix,
     driveState(gear,brake,gas,clutch,shifting,maxRpm,ratios){drive={gear,brake:!!brake,gas:!!gas,clutch:clamp(clutch,0,1),shifting:!!shifting,maxRpm,ratios};},
     update(...a){lastFrame=a;if(a[24]&&!ready&&!starting&&!error)begin();apply(a);},
     setMuted(v){muted=!!v;window.JoltRadio?.setMuted(muted);updateLabel();if(master)smooth(master.gain,level(),.035);},
-    stop(){[...bank,...buggyBank,...tire,...squeal,...gravel,road,scrapeVoice,airlinerVoice,jetVoice].filter(Boolean).forEach(n=>{try{n.source.stop()}catch(e){}});try{whineOsc?.stop();whineOvertone?.stop();revCutOsc?.stop()}catch(e){}bank=[];buggyBank=[];tire=[];squeal=[];gravel=[];road=null;ready=false;if(ctx)ctx.close().catch(()=>{});ctx=null;},
+    stop(){snowAudio?.stop();snowAudio=null;snowUnavailable=false;[...bank,...buggyBank,...tire,...squeal,...gravel,road,scrapeVoice,airlinerVoice,jetVoice].filter(Boolean).forEach(n=>{try{n.source.stop()}catch(e){}});try{whineOsc?.stop();whineOvertone?.stop();revCutOsc?.stop()}catch(e){}bank=[];buggyBank=[];tire=[];squeal=[];gravel=[];road=null;ready=false;if(ctx)ctx.close().catch(()=>{});ctx=null;},
     status(){return{ready,context:ctx?.state||'uninitialized',error,muted,paused,gear:drive.gear,events,voices:bank.length,volume,master:master?.gain.value||0,hitCount,scrapeCount,scrapeActive:!!ctx&&ctx.currentTime<scrapeUntil};}
   };
 })();

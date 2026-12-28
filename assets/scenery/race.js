@@ -9,7 +9,7 @@
  let gateOffsets=[];
  // Ordered gates cover the entire loop. Start/finish is the last gate of each lap.
  // Use centerline samples, with a maximum 9 m half-width (the edge of the safety fence).
- function makeTrackGates(n){const count=16;return Array.from({length:count},(_,i)=>Math.round(n*(i+1)/count));}
+ function makeTrackGates(n,winter=false){const count=winter?Math.max(32,Math.ceil(path.length/445)):16;return Array.from({length:count},(_,i)=>Math.round(n*(i+1)/count));}
  const totalLaps=c=>Math.max(1,Math.min(10,Number(c.laps)||1));
  function gateAt(passed){return Math.floor(passed/gateOffsets.length)*N+gateOffsets[passed%gateOffsets.length]}
  function trackRaceInfo(c){
@@ -42,12 +42,12 @@
      if(from<-.00001&&to>=-.00001&&to>from){
        const t=clamp(-from/(to-from),0,1),x=prev.x+(p.x-prev.x)*t,z=prev.z+(p.z-prev.z)*t,y=prev.y+(p.y-prev.y)*t;
        const side=-(x-point[0])*dir[1]+(z-point[1])*dir[0],ground=path.height(x,z);
-       if(Math.abs(side)<=8.7&&y>=ground-.1&&y<=ground+8){state.checkpointsPassed=passed+1;state.trackMiss=0;}
+       if(Math.abs(side)<=(c.winter?14.5:8.7)&&y>=ground-.1&&y<=ground+8){state.checkpointsPassed=passed+1;state.trackMiss=0;}
      }
    }
    const done=state.checkpointsPassed>=total,newPassed=state.checkpointsPassed||0,newLast=newPassed?gateAt(newPassed-1):last,newNext=done?N*totalLaps(c):gateAt(newPassed);
    state.progress=done?N*totalLaps(c):clamp(cursor,newLast,newNext-1);
-   state.trackOff=p.off>18?state.trackOff+dt:0;state.trackMiss=cursor>newNext+5&&!done?state.trackMiss+dt:0;
+   state.trackOff=p.off>(c.winter?65:18)?state.trackOff+dt:0;state.trackMiss=cursor>newNext+5&&!done?state.trackMiss+dt:0;
    if((state.trackOff>.40||state.trackMiss>.5||p.y<path.height(p.x,p.z)-4)&&!done&&c.countdown<=0)state.restoreNeeded=true;
    return done;
  }
@@ -56,7 +56,7 @@
    trackHUD.style.display=t&&playing&&c.countdown<=0?'block':'none';if(!t||!playing||c.countdown>0)return;
    let distance='';
    if(t.target){const p=c.player.GetPosition(),m=Math.round(Math.hypot(t.target.x-p.GetX(),t.target.z-p.GetZ()));distance=' · '+(t.target.finish?(t.target.last?'Финиш':'Следующий круг'):'КП '+(t.checkpoint+1))+' через '+m+' м';}
-   trackHUD.textContent=(t.finished?'ФИНИШ · ':'')+'Круг '+t.lap+'/'+t.laps+' · КП '+t.checkpoint+'/'+t.total+distance;
+   trackHUD.textContent=(c.winter?'❄ Морозная долина · ':'')+(t.finished?'ФИНИШ · ':'')+'Круг '+t.lap+'/'+t.laps+' · КП '+t.checkpoint+'/'+t.total+distance;
  }
 
  const lights=document.createElement("div");lights.setAttribute("role","status");lights.setAttribute("aria-live","polite");lights.style="position:fixed;left:50%;top:32%;transform:translate(-50%,-50%);z-index:18;pointer-events:none;display:none;text-align:center;color:#fff;text-shadow:0 4px 15px #000;";const digit=document.createElement("div");digit.style="font:900 clamp(54px,9vw,132px) system-ui;line-height:1;letter-spacing:1px;";const lamps=document.createElement("div");lamps.style="display:flex;justify-content:center;gap:12px;margin-top:12px";const dots=Array.from({length:3},()=>{const q=document.createElement("span");q.style="width:28px;height:28px;border-radius:50%;border:2px solid #fff9;background:#46352e;box-shadow:0 2px 6px #0008";lamps.append(q);return q});lights.append(digit,lamps);document.body.append(lights);let beepCtx=null,lastCount=null;
@@ -83,9 +83,9 @@
  const info=document.createElement('div');info.style='display:none;margin-top:6px;padding:10px;background:#102832d9;border-radius:5px;font:600 14px system-ui;';panel.append(button,difficulty,info);document.body.append(panel);
  button.onclick=()=>{requested=true;button.blur();document.querySelector('#canvas')?.focus();};
  function indexAt(i){return open?clamp(i,0,N-1):(i%N+N)%N}
- function configure(desert){
-   open=false;path=desert?window.JoltDesert.course:JoltTerrain;
-   pts=path.points;N=pts.length;startIndex=path.start;gateOffsets=desert?[]:makeTrackGates(N);
+ function configure(desert,winter=false){
+   open=false;path=winter?window.JoltWinter.course:desert?window.JoltDesert.course:JoltTerrain;
+   pts=path.points;N=pts.length;startIndex=path.start;gateOffsets=desert?[]:makeTrackGates(N,winter);
  }
  function positionAt(index,lane=0){return path.offset(indexAt(index),lane,1.05)}
  function place(c,body,index,lane){const {jolt,bi}=c,p=positionAt(index,lane),t=path.heading(indexAt(index)),yaw=Math.atan2(t[0],t[1]),v=new jolt.Vec3(...p);
@@ -112,7 +112,7 @@
    const anti=vs.get_mAntiRollBars();anti.resize(2);for(let i=0;i<2;i++){const a=anti.at(i);a.set_mLeftWheel(i*2);a.set_mRightWheel(i*2+1);a.set_mStiffness(c.buggy?720:1000);}
    const vehicle=new jolt.VehicleConstraint(body,vs);vehicle.AddRef();vehicle.SetVehicleCollisionTester(tester);system.AddConstraint(vehicle);system.AddStepListener__1(vehicle);
    const controller=jolt.wrapPointer(jolt.getPointer(vehicle.GetController()),jolt.WheeledVehicleController);
-   const terrainFriction=c.desert&&window.JoltDesertLOD?.useHeightField?window.JoltDesertFriction.attach(jolt,vehicle):null;
+   const terrainFriction=c.winter?window.JoltWinter.attachFriction(jolt,vehicle):c.desert&&window.JoltDesertLOD?.useHeightField?window.JoltDesertFriction.attach(jolt,vehicle):null;
    return {body,vehicle,controller,terrainFriction,vs,cs,wa,wheels,k,lane,passLane:lane,index:indexAt(idx),progress:idx-startIndex,steer:0,gas:0,brake:1,stuck:0,recovery:0,finish:null,peak:0,prevX:point[0],prevZ:point[2]};
  }
  function stop(){requested=false;window.JoltRadio?.setCountdown(false);lights.style.display="none";lastCount=null;
@@ -121,10 +121,10 @@
    try{c.jolt.destroy(c.right);c.jolt.destroy(c.up);c.jolt.destroy(c.forward);c.jolt.destroy(c.force);}catch(e){}
    info.style.display='none';button.textContent='Гонка · '+botCount+' соперников';
  }
- function start(jolt,systemPtr,biPtr,playerPtr,testerPtr,desert=false){
-   stop();configure(desert);lastUi=0;
+ function start(jolt,systemPtr,biPtr,playerPtr,testerPtr,desert=false,winter=false){
+   stop();configure(desert,winter);lastUi=0;
    const c={jolt,system:jolt.wrapPointer(systemPtr,jolt.PhysicsSystem),bi:jolt.wrapPointer(biPtr,jolt.BodyInterface),player:jolt.wrapPointer(playerPtr,jolt.Body),tester:testerPtr,cars:[],skill:{...skill[difficulty.value]},difficulty:difficulty.value,countdown:3,time:0,tick:0,index:startIndex,progress:0,playerFinish:null,right:new jolt.Vec3(0,1,0),up:new jolt.Vec3(1,0,0),forward:new jolt.Vec3(0,0,1),force:new jolt.Vec3(0,0,0)};
-   ctx=c;c.desert=desert;c.laps=desert?1:lapCount;c.buggy=window.JoltVehicleSelect.current()==="buggy";if(desert){c.skill.top=Math.min(c.skill.top,152);c.skill.lat*=.8;c.skill.assist*=.55;}
+   ctx=c;c.desert=desert;c.winter=winter;c.laps=desert?1:lapCount;c.buggy=window.JoltVehicleSelect.current()==="buggy";if(desert){c.skill.top=Math.min(c.skill.top,152);c.skill.lat*=.8;c.skill.assist*=.55;}if(winter){c.skill.top=Math.min(c.skill.top,168);c.skill.lat*=.62;c.skill.brake*=.68;c.skill.assist*=.45;}
    // Shared deterministic grid: a different slot for every real player, then bots.
    // Fixed desert front index provides room for four rows without wrapping through the finish.
    const grid=slot=>({index:(desert?Math.max(startIndex,6):startIndex)-2*Math.floor(slot/3),lane:[0,-1,1][slot%3]*(desert?5:3.4)});
@@ -141,7 +141,7 @@
    else{
      for(let j=-5;j<=12;j++){const k=indexAt(state.index+j),a=pts[k],v=(x-a[0])**2+(z-a[1])**2;if(v<best){best=v;delta=j;}}
      if(!ctx?.desert&&!Number.isFinite(state.trackCursor))trackResetState(state,state.progress||0);
-     if(best<(ctx?.desert?4900:225)&&delta!==0){state.index=indexAt(state.index+delta);if(ctx?.desert)state.progress+=delta;else state.trackCursor+=delta;}
+     if(best<(ctx?.desert||ctx?.winter?4900:225)&&delta!==0){state.index=indexAt(state.index+delta);if(ctx?.desert)state.progress+=delta;else state.trackCursor+=delta;}
    }
    return{x,z,y:pos.GetY(),off:Math.sqrt(best)};
  }
@@ -156,7 +156,7 @@
    for(let j=0;j<=19;j++){
      const idx=indexAt(index+j);
      if(j){const v=pts[indexAt(idx-1)],w=pts[idx];d+=Math.hypot(w[0]-v[0],w[1]-v[1]);}
-     const corner=cornerLimit(idx,g),approach=Math.sqrt((corner/3.6)**2+2*brake*Math.max(0,d-speed/3.6*.24))*3.6;
+     const ice=c.winter&&window.JoltWinter.surface(...pts[idx])==='ice',corner=Math.min(cornerLimit(idx,ice?g*.32:g),ice?(c.difficulty==='easy'?76:c.difficulty==='pro'?110:95):top),approach=Math.sqrt((corner/3.6)**2+2*(ice?brake*.48:brake)*Math.max(0,d-speed/3.6*.24))*3.6;
      cap=Math.min(cap,approach);
    }
    return Math.max(45,cap);
@@ -168,7 +168,7 @@
    if(a.finish===null&&(c.desert?a.progress>=finishProgress:updateTrack(c,a,p,dt))){a.progress=finishProgress;a.finish=c.time;a.finishCursor=a.trackCursor;}
    if(a.finish!==null&&c.desert){a.gas=0;a.brake=1;a.controller.SetDriverInput(0,0,1,0);return;}
    if(speed<7&&c.countdown<=0)a.stuck+=dt;else a.stuck=Math.max(0,a.stuck-dt*3);
-   if(a.stuck>4.5||p.off>(c.desert?70:18)||p.y<-3||a.restoreNeeded){
+   if(a.stuck>4.5||p.off>(c.desert||c.winter?70:18)||p.y<-3||a.restoreNeeded){
      const recoverIndex=c.desert?indexAt(a.index):a.finish===null?trackRecovery(a,2):a.index;
      // Recover in an alternate usable lane instead of repeatedly putting a stalled bot
      // in the same collision. Never award the next unpassed gate during recovery.
@@ -185,11 +185,11 @@
    const look=Math.round(clamp(2+speed/34,3,8)),target=path.offset(indexAt(near+look),a.passLane*Math.max(.35,1-bend),0);
    const f=a.body.GetRotation().MulVec3(c.forward),bearing=Math.atan2(target[0]-p.x,target[2]-p.z),current=Math.atan2(f.GetX(),f.GetZ()),err=angle(bearing-current);
    const desired=clamp(-err*1.75,-.78,.78);a.steer+=clamp(desired-a.steer,-.24,.24);a.targetYaw=clamp(err*2.7,-1.05,1.05);
-   let targetSpeed=Math.max(42,plannedSpeed(c,a,near,speed)-Math.abs(err)*43-Math.max(0,p.off-(c.desert?12:3))*(c.desert?2:10));
+   let targetSpeed=Math.max(42,plannedSpeed(c,a,near,speed)-Math.abs(err)*43-Math.max(0,p.off-(c.desert?12:c.winter?5:3))*(c.desert?2:c.winter?5:10));
    if(a.finish!==null&&!c.desert)targetSpeed=Math.min(targetSpeed,65);
    // Brake before the next car if it occupies the same lane and is genuinely close.
    const ahead=[c.player,...c.cars.filter(r=>r!==a).map(r=>r.body)];let desiredLane=a.lane;
-   for(const b of ahead){const pp=b.GetPosition(),dx=pp.GetX()-p.x,dz=pp.GetZ()-p.z,along=dx*f.GetX()+dz*f.GetZ(),side=dx*f.GetZ()-dz*f.GetX();if(along>0&&along<22&&Math.abs(side)<2.6){desiredLane=clamp(a.passLane+(side>=0?2.7:-2.7),c.desert?-12:-3.1,c.desert?12:3.1);if(along<9&&Math.abs(side)<1.9)targetSpeed=Math.min(targetSpeed,Math.max(18,along*5));}}
+   for(const b of ahead){const pp=b.GetPosition(),dx=pp.GetX()-p.x,dz=pp.GetZ()-p.z,along=dx*f.GetX()+dz*f.GetZ(),side=dx*f.GetZ()-dz*f.GetX();if(along>0&&along<22&&Math.abs(side)<2.6){desiredLane=clamp(a.passLane+(side>=0?2.7:-2.7),c.desert?-12:c.winter?-5:-3.1,c.desert?12:c.winter?5:3.1);if(along<9&&Math.abs(side)<1.9)targetSpeed=Math.min(targetSpeed,Math.max(18,along*5));}}
    a.passLane+=(desiredLane-a.passLane)*.12;a.gas=clamp((targetSpeed-speed)/10,0,1);a.brake=clamp((speed-targetSpeed)/11,0,1);
    if(c.countdown>0){a.gas=0;a.brake=1;a.steer=0;}else if(c.time<(a.gameStumbleUntil||0)){a.gas*=.42;a.steer*=.65;}
    a.controller.SetDriverInput(a.gas,a.steer,a.brake,0);if(a.gas>.03)c.bi.ActivateBody(a.body.GetID());

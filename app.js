@@ -14127,6 +14127,71 @@ l_DriveGame_buildTrack = $this => {
     ($line.$transform0.$setToTranslation($start.$x, window.JoltTerrain.height($start.$x,$start.$z)+.145, $start.$z)).$rotate(cbgm_Vector3_Y, $heading);
     $this.$scenery.$add($line);
 },
+// Frost Valley is an independent winter world. Model and collision caches are
+// separate from Desert Raid and the mountain circuit; no terrain globals swapped.
+l_DriveGame_winterModel = ($this,g) => {
+ const attr=$rt_createArray(cbgg_VertexAttribute,2);attr.data[0]=cbgg_VertexAttribute_Position();attr.data[1]=cbgg_VertexAttribute_Normal();
+ const entries=Object.entries(g.groups).filter(([k,a])=>a.length);if(!entries.length)return null;
+ const n=entries.reduce((sum,[k,a])=>sum+a.length,0),indices=$rt_createShortArray(n),verts=$rt_createFloatArray(g.verts.length);verts.data.set(g.verts);
+ const mesh=new cbgg_Mesh;cbgg_Mesh__init_(mesh,1,g.verts.length/6,n,attr);
+ let off=0;for(const [k,a] of entries){indices.data.set(a,off);off+=a.length}cbgg_Mesh_setVertices(mesh,verts);cbgg_Mesh_setIndices(mesh,indices);
+ const b=cbgggu_ModelBuilder__init_0();cbgggu_ModelBuilder_begin(b);off=0;
+ for(const [k,a] of entries){const part=cbgggm_MeshPart__init_();cbgggm_MeshPart_set(part,$rt_str('winter-'+(g.key||g.tile.key)+'-'+k),mesh,off,a.length,4);cbgggm_MeshPart_update(part);cbgggu_ModelBuilder_part1(b,part,$this.$winterMaterials[k]);off+=a.length;}
+ const model=cbgggu_ModelBuilder_end(b),instance=cbggg_ModelInstance__init_(model);
+ return {model,instance,bounds:g.bounds,lod:g.lod,key:g.key||g.tile.key,triangles:n/3};
+},
+l_DriveGame_winterMaterials = $this => {
+ if($this.$winterMaterials)return;
+ const m={},color=(id,r,g,b,spec=null,em=null)=>{const a=cbggg_Material__init_7($rt_str(id));cbggg_Attributes_set(a,cbggga_ColorAttribute_createDiffuse(cbgg_Color__init_(r,g,b,1)));cbggga_ColorAttribute_$callClinit();
+    if(spec){const c=new cbggga_ColorAttribute;cbggga_ColorAttribute__init_(c,cbggga_ColorAttribute_Specular,cbgg_Color__init_(...spec,1));cbggg_Attributes_set(a,c);cbggga_FloatAttribute_$callClinit();cbggg_Attributes_set(a,cbggga_FloatAttribute__init_0(cbggga_FloatAttribute_Shininess,70));}
+    if(em){const c=new cbggga_ColorAttribute;cbggga_ColorAttribute__init_(c,cbggga_ColorAttribute_Emissive,cbgg_Color__init_(...em,1));cbggg_Attributes_set(a,c);}return a};
+ m.snow=color('winter-snow',.91,.94,.98);m.road=color('winter-packed',.67,.74,.83);m.ice=color('winter-ice',.36,.58,.73,[.72,.80,.91]);m.marker=color('winter-route-marker',.95,.35,.08,null,[.42,.09,.015]);$this.$winterMaterials=m;
+},
+l_DriveGame_prepareWinter = $this => {for(const step of l_DriveGame_prepareWinterSteps($this)){if(step.awaiting)throw Error('Winter assets still downloading');}},
+l_DriveGame_prepareWinterSteps = function*($this) {
+ const p=$this.$physics,w=window.JoltWinter;
+ const files=window.JoltWinterDeferred||[];
+ if(files.length&&!window.JoltWinterFileFetch){const queue=files.slice(),state=window.JoltWinterFileFetch={count:0,total:queue.length,error:null,done:false};let cursor=0;
+   const worker=async()=>{while(cursor<queue.length&&!state.error){const path=queue[cursor++];try{const content=await window.JoltAssetCache.get('assets/'+path),bytes=cgxgtbwdt_TypedArrays_toByteArray(content),out=cbg_Gdx_files.$internal($rt_str(path)).$write0(0,4096);try{out.$write1(bytes)}finally{cbgu_StreamUtils_closeQuietly(out)}state.count++;}catch(e){state.error=e;}}};
+   Promise.all(Array.from({length:Math.min(4,queue.length)},worker)).then(()=>{state.done=!state.error;});
+ }
+ if(!p.$winterTerrainAttached){if(!p.$terrainFrictionCallback)p.$terrainFrictionCallback=window.JoltDesertFriction.attach(jolt,jolt.wrapPointer(p.$vehicle.$native_address,jolt.VehicleConstraint));yield* w.attachSteps(jolt,p.$bodies.$native_address);p.$winterTerrainAttached=true;}
+ if($this.$winterPrepared)return;
+ const download=window.JoltWinterFileFetch;while(download&&!download.done){if(download.error){window.JoltWinterFileFetch=null;throw download.error}yield {stage:'Зимние модели и небо · диск / сеть',done:download.count,total:download.total,awaiting:true}}
+ l_DriveGame_winterMaterials($this);
+ $this.$winterGround=new Map();const spawn=w.spawn(),quality=window.JoltWinterQuality?.level?.()||0,chosen=w.selected(spawn.x,spawn.z,null,quality),total=chosen.length;let i=0;
+ // Incremental work during the loading screen; no terrain mesh construction in
+ // the moving car's render loop except the small budgeted streaming queue.
+ for(const e of chosen){const model=l_DriveGame_winterModel($this,w.geometry(e.tile,e.lod));if(model)$this.$winterGround.set(e.tile.key,model);yield {stage:'Генерация снежных гор и долин',done:++i,total}}
+ $this.$winterCenter=[spawn.x,spawn.z];$this.$winterQuality=quality;$this.$winterSelected=new Map(chosen.map(e=>[e.tile.key,e.lod]));$this.$winterJobs=[];
+ const ribbons=[...w.ribbons(),...w.markers()];$this.$winterRouteModels=[];i=0;
+ for(const g of ribbons){const model=l_DriveGame_winterModel($this,g);if(model)$this.$winterRouteModels.push(model);yield {stage:'Маршрут и ледовые указатели',done:++i,total:ribbons.length}}
+ const d=w.decor(),loader=cbgggl_G3dModelLoader__init_1(cbgu_JsonReader__init_0()),mipProvider=cbgggu_TextureProvider$FileTextureProvider__init_0(),tc=new Map();
+ mipProvider.$useMipMaps1=1;mipProvider.$minFilter2=cbgg_Texture$TextureFilter_MipMapLinearLinear;
+ const provider={$load7(name){const k=$rt_ustr(name);if(!tc.has(k))tc.set(k,mipProvider.$load7(name));return tc.get(k)}};
+ $this.$winterDecorModels=[];i=0;
+ for(const spec of d.species){const models={};for(const lod of ['near','far']){const model=loader.$loadModel0(cbg_Gdx_files.$internal($rt_str(spec[lod])),provider,null);cbggga_FloatAttribute_$callClinit();for(let j=0;j<model.$materials.$size0;j++){const m=model.$materials.$get(j);if($rt_ustr(m.$id1).startsWith('MASK_'))cbggg_Attributes_set(m,cbggga_FloatAttribute__init_0(cbggga_FloatAttribute_AlphaTest,.42));}$this.$models.$add(model);models[lod]=model;yield {stage:'Снег на хвое, гирлянды, подарки',done:++i,total:d.species.length*2};}$this.$winterDecorModels.push(models)}
+ $this.$winterDecorBins=new Map();for(const [sp,x,y,z,scale,yaw] of d.instances){const key=Math.floor(x/128)+':'+Math.floor(z/128);let b=$this.$winterDecorBins.get(key);if(!b){b={x:Math.floor(x/128)*128+64,z:Math.floor(z/128)*128+64,a:[]};$this.$winterDecorBins.set(key,b)}b.a.push({sp,x,y,z,scale,yaw})}
+ const env=cbggg_Environment__init_0(),ambient=new cbggga_ColorAttribute;cbggga_ColorAttribute__init_1(ambient,cbggga_ColorAttribute_AmbientLight,.46,.54,.67,1);cbggg_Attributes_set(env,ambient);env.$add6(cbggge_DirectionalLight__init_().$set13(.90,.77,.71,.75,-.24,.66));$this.$winterEnvironment=env;$this.$winterSky=l_SkyBox__init_0('winter');
+ document.documentElement.dataset.joltWinter=JSON.stringify({length:w.length,tiles:w.tiles.length,trees:d.trunks.length,decor:d.instances.length,ice:w.lake});$this.$winterPrepared=true;
+},
+l_DriveGame_streamWinter = ($this,x,z) => {
+ const w=window.JoltWinter,cache=$this.$winterGround;if(!cache)return;const old=$this.$winterCenter,quality=window.JoltWinterQuality?.level?.()||0,changed=$this.$winterQuality!==quality;
+ if(changed||!old||Math.hypot(x-old[0],z-old[1])>105){const desired=w.selected(x,z,changed?null:cache,quality),byKey=new Map(desired.map(e=>[e.tile.key,e.lod]));$this.$winterSelected=byKey;$this.$winterCenter=[x,z];$this.$winterQuality=quality;
+   $this.$winterJobs=desired.filter(e=>cache.get(e.tile.key)?.lod!==e.lod);
+   for(const [k,m] of cache)if(!byKey.has(k)){m.model.$dispose();cache.delete(k)}
+ }
+ // Keep the previous LOD visible until the replacement mesh is uploaded.
+ if($this.$winterJobs.length){const e=$this.$winterJobs.shift(),prior=cache.get(e.tile.key),model=l_DriveGame_winterModel($this,w.geometry(e.tile,e.lod));if(model){cache.set(e.tile.key,model);if(prior)prior.model.$dispose()}}
+},
+l_DriveGame_renderWinter = ($this,x,z) => {
+ if(!$this.$winterGround)return;const planes=l_DriveGame_frustumPlanes($this.$camera.$combined.$val.data);let tiles=0,triangles=0,props=0;
+ for(const [k,m] of $this.$winterGround)if($this.$winterSelected.has(k)&&l_DriveGame_visibleBox(planes,m.bounds)){$this.$batch.$render0(m.instance,$this.$environment0);tiles++;triangles+=m.triangles}
+ for(const m of $this.$winterRouteModels)if(Math.hypot(x-m.bounds[0],z-m.bounds[2])<1800&&l_DriveGame_visibleBox(planes,m.bounds))$this.$batch.$render0(m.instance,$this.$environment0);
+ const quality=window.JoltWinterQuality?.level?.()||0,budget=[200,150,112][quality]??200,farScale=[1,.87,.72][quality]??1,nearScale=[1,.90,.76][quality]??1,d=window.JoltWinter.decor(),visible=[];for(const b of $this.$winterDecorBins.values())if(Math.hypot(b.x-x,b.z-z)<620*farScale+25)for(const e of b.a){const spec=d.species[e.sp],dist=Math.hypot(e.x-x,e.z-z),maxDistance=spec.maxDistance*(e.sp>=2?Math.max(.92,farScale):farScale);if(dist<maxDistance&&l_DriveGame_visibleBox(planes,[e.x,e.y+5*e.scale,e.z,4*e.scale,6*e.scale,4*e.scale]))visible.push({e,spec,dist})}
+ visible.sort((a,b)=>a.dist-b.dist);for(const {e,spec,dist} of visible.slice(0,budget)){const lod=dist<Math.max(32,spec.nearDistance*nearScale)?'near':'far';let inst=e[lod];if(!inst){inst=cbggg_ModelInstance__init_($this.$winterDecorModels[e.sp][lod]);inst.$transform0.$setToTranslation(e.x,e.y,e.z).$rotate(cbgm_Vector3_Y,e.yaw*180/Math.PI).$scale(e.scale,e.scale,e.scale);e[lod]=inst}$this.$batch.$render0(inst,$this.$environment0);props++}
+ if(($this.$winterFrame=($this.$winterFrame||0)+1)%20===0)document.documentElement.dataset.joltWinterDraw=JSON.stringify({tiles,triangles,props,quality,budget,cache: $this.$winterGround.size,pending:$this.$winterJobs.length});
+},
 l_DriveGame_prepareDesert = $this => {for(const step of l_DriveGame_prepareDesertSteps($this)){if(step.awaiting)throw Error("Desert assets still downloading");}},
 l_DriveGame_prepareDesertSteps = function*($this) {
  const p=$this.$physics,t=window.JoltDesert;
@@ -14344,6 +14409,7 @@ l_DriveGame_applyTuning = ($this, $config, deferDesert=false) => {
     $p = l_DrivePhysics__init_0($config);
     $this.$physics = $p;
     if($this.$desertMode){if(!deferDesert)l_DriveGame_prepareDesert($this);const pos=window.JoltDesert.spawn();l_DrivePhysics_reset($p,pos.x,pos.z,pos.y,0,pos.yaw);}
+    else if($this.$winterMode){if(!deferDesert)l_DriveGame_prepareWinter($this);const pos=window.JoltWinter.spawn();l_DrivePhysics_reset($p,pos.x,pos.z,pos.y,0,pos.yaw);}
     else if ($this.$highwayMode)
         l_DrivePhysics_reset($p,350,-2850,1,0,0);
     else if ($this.$trackMode)
@@ -15216,6 +15282,7 @@ l_DriveGame_render = $this => {
             $this.$rivalModels=null;$this.$rivalFrame=[];
             l_DriveGame_applyTuning($this,config,true);$p=$this.$physics;
             if($this.$desertMode&&(!window.JoltRoute.peek?.()||window.JoltRoute.peek()==='desert')){window.JoltRoute.loadBegin();$this.$desertLoadJob=l_DriveGame_prepareDesertSteps($this);return;}
+            if($this.$winterMode&&(!window.JoltRoute.peek?.()||window.JoltRoute.peek()==='winter')){window.JoltRoute.loadBegin('winter');$this.$desertLoadJob=l_DriveGame_prepareWinterSteps($this);return;}
           }catch(e){console.error("Vehicle switch",e);window.JoltVehicleSelect.reset();}
         }
         const update=window.JoltLive.take($p);
@@ -15244,7 +15311,7 @@ l_DriveGame_render = $this => {
           }catch(e){window.JoltLive.failed($p,update.revision,e)}
         }
         if(pad.restart&&window.JoltLobby){window.JoltLobby.restart();pad.restart=false;}
-        if(pad.restart&&($this.$desertMode||$this.$trackMode))window.JoltRace.request();
+        if(pad.restart&&($this.$desertMode||$this.$trackMode||$this.$winterMode))window.JoltRace.request();
         {l_DrivePhysics_rotation($p,$this.$rotation6);
           const u=cbgm_Vector3__init_0(0,1,0).$mul($this.$rotation6),pos=$p.$car.$GetPosition(),x=pos.$GetX(),z=pos.$GetZ();
           if(window.JoltRoute.recovery(u.$y<.42&&l_DrivePhysics_speedKmh($p)<28)){
@@ -15255,8 +15322,13 @@ l_DriveGame_render = $this => {
           }
         }
         const routeRequest=window.JoltRoute.consume();
-        if(routeRequest)window.JoltRace.stop();
-        if(routeRequest==='desert'){
+        if(routeRequest){window.JoltRace.stop();if(routeRequest!=='winter'){$this.$winterMode=0;window.JoltWinter.active=false;window.JoltWinterQuality?.reset();window.JoltWinter.renderNav(0,0,0);window.JoltWinterWeather?.render({active:false});}}
+        if(routeRequest==='winter'){
+           $this.$desertMode=0;window.JoltDesert.leave();$this.$highwayMode=0;$this.$trackMode=0;
+           if(!$this.$winterPrepared||!$p.$winterTerrainAttached){window.JoltRoute.loadBegin('winter');$this.$desertLoadJob=l_DriveGame_prepareWinterSteps($this);return;}
+           $this.$winterMode=1;window.JoltWinter.active=true;const pos=window.JoltWinter.spawn();l_DrivePhysics_reset($p,pos.x,pos.z,pos.y,0,pos.yaw);
+           window.JoltRace.start(jolt,$p.$system.$native_address,$p.$bodies.$native_address,$p.$car.$native_address,$p.$tester.$native_address,false,true);$this.$cameraReady=0;
+        }else if(routeRequest==='desert'){
            if(!$this.$desertPrepared||!$p.$desertTerrainAttached){
              window.JoltRoute.loadBegin();$this.$desertLoadJob=l_DriveGame_prepareDesertSteps($this);return;
            }
@@ -15266,8 +15338,8 @@ l_DriveGame_render = $this => {
         }else if(routeRequest){$this.$desertMode=0;window.JoltDesert.leave();}
         const legacyRouteKeys=!window.JoltLobby;
         if(!routeRequest&&legacyRouteKeys&&(cbg_Gdx_input.$isKeyJustPressed(34)||cbg_Gdx_input.$isKeyJustPressed(36)||cbg_Gdx_input.$isKeyJustPressed(44)||cbg_Gdx_input.$isKeyJustPressed(48)||cbg_Gdx_input.$isKeyJustPressed(53)||cbg_Gdx_input.$isKeyJustPressed(49))){$this.$desertMode=0;window.JoltDesert.leave();}
-        $this.$environment0=$this.$desertMode?$this.$desertEnvironment:($this.$normalEnvironment||$this.$environment0);
-        $this.$camera.$far=$this.$desertMode?2350:250;
+        $this.$environment0=$this.$winterMode?$this.$winterEnvironment:$this.$desertMode?$this.$desertEnvironment:($this.$normalEnvironment||$this.$environment0);
+        $this.$camera.$far=$this.$winterMode?4100:$this.$desertMode?2350:250;
         if (routeRequest==='highway'||(!routeRequest&&legacyRouteKeys&&cbg_Gdx_input.$isKeyJustPressed(36))) {
             $this.$highwayMode=1;$this.$trackMode=0;l_DrivePhysics_reset($p,350,-2850+(window.JoltLobby?.slot?.()||0)*8,1,0,0);$this.$cameraReady=0;
         }
@@ -15288,10 +15360,11 @@ l_DriveGame_render = $this => {
         if(window.JoltRace.take()){
           $this.$cameraReady=0;
           if($this.$desertMode){const pos=window.JoltDesert.begin();l_DrivePhysics_reset($p,pos.x,pos.z,pos.y,0,pos.yaw);window.JoltRace.start(jolt,$p.$system.$native_address,$p.$bodies.$native_address,$p.$car.$native_address,$p.$tester.$native_address,true);}
+          else if($this.$winterMode){const pos=window.JoltWinter.spawn();l_DrivePhysics_reset($p,pos.x,pos.z,pos.y,0,pos.yaw);window.JoltRace.start(jolt,$p.$system.$native_address,$p.$bodies.$native_address,$p.$car.$native_address,$p.$tester.$native_address,false,true);}
           else{$this.$highwayMode=0;$this.$trackMode=1;l_DrivePhysics_resetTrack($p);window.JoltRace.start(jolt,$p.$system.$native_address,$p.$bodies.$native_address,$p.$car.$native_address,$p.$tester.$native_address);}
         }
-        window.JoltRoute.update($this.$desertMode?'desert':$this.$highwayMode?'highway':$this.$trackMode?'track':'yard');window.JoltRace.route(!!$this.$trackMode,!!$this.$desertMode);
-        window.JoltLobby?.afterRoute($this.$desertMode?'desert':$this.$highwayMode?'highway':$this.$trackMode?'track':'yard');
+        window.JoltRoute.update($this.$winterMode?'winter':$this.$desertMode?'desert':$this.$highwayMode?'highway':$this.$trackMode?'track':'yard');window.JoltRace.route(!!($this.$trackMode||$this.$winterMode),!!$this.$desertMode);
+        window.JoltLobby?.afterRoute($this.$winterMode?'winter':$this.$desertMode?'desert':$this.$highwayMode?'highway':$this.$trackMode?'track':'yard');
         if(window.JoltLobby?.waiting()){$this.$acc=0;return;}
         if (cbg_Gdx_input.$isKeyJustPressed(31)||pad.camera) {
             $this.$cameraMode = ($this.$cameraMode + 1 | 0) % 4 | 0;
@@ -15357,7 +15430,7 @@ l_DriveGame_render = $this => {
             const tr=jolt.wrapPointer($p.$controller.$GetTransmission().$native_address,jolt.VehicleTransmission),eng=jolt.wrapPointer($p.$controller.$GetEngine().$native_address,jolt.VehicleEngine),controller=jolt.wrapPointer($p.$controller.$native_address,jolt.WheeledVehicleController);
             const pos=$p.$car.$GetPosition(),v=$p.$car.$GetLinearVelocity(),loc=$p.$car.$GetRotation().$Conjugated().$MulVec3(v),speed=Math.hypot(v.$GetX(),v.$GetZ())*3.6;
             const wheels=[];for(let i=0;i<4;i++){const w=l_DrivePhysics_wheelSlipState($p,i),joint=jolt.wrapPointer($p.$vehicle.$GetWheel(i).$native_address,jolt.Wheel),settings=$p.$wheels0.$get(i);wheels.push({contact:joint.HasContact(),rpm:Math.round(Math.abs(l_DrivePhysics_wheelOmega($p,i))*60/(Math.PI*2)),spin:w?+(w.spin*3.6).toFixed(1):null,side:w?+(w.side*3.6).toFixed(1):null,travel:Math.round(joint.GetSuspensionLength()*100),load:joint.HasContact()?Math.round(joint.GetSuspensionLambda()):0,brakeLimit:Math.round(settings.$get_mMaxBrakeTorque?.()??0)});}
-            const surf=pos.$GetX()>1500?window.JoltDesert.surface(pos.$GetX(),pos.$GetZ()):l_TireEffects_paved($this.$tireEffects,pos.$GetX(),pos.$GetZ())?"road":"gravel";
+            const surf=window.JoltWinter?.contains(pos.$GetX(),pos.$GetZ())?window.JoltWinter.surface(pos.$GetX(),pos.$GetZ()):pos.$GetX()>1500?window.JoltDesert.surface(pos.$GetX(),pos.$GetZ()):l_TireEffects_paved($this.$tireEffects,pos.$GetX(),pos.$GetZ())?"road":"gravel";
             const sample={t:+(now/1000).toFixed(2),simTick:$p.$ticks,frameMs:Math.round(cbg_Gdx_graphics.$getDeltaTime()*1000),vehicle:window.JoltVehicleSelect.current(),buggyConfig:!!$p.$config.$buggyImproved,mode:$p.$driveCommand?.mode||"unknown",pos:[+pos.$GetX().toFixed(1),+pos.$GetY().toFixed(1),+pos.$GetZ().toFixed(1)],speed:+speed.toFixed(1),forward:+(loc.$GetZ()*3.6).toFixed(1),side:+(loc.$GetX()*3.6).toFixed(1),throttle:+$gasHeld,brakeKey:+$brakeHeld,handKey:+$hand,gas:+controller.GetForwardInput().toFixed(2),brake:+controller.GetBrakeInput().toFixed(2),handbrake:+controller.GetHandBrakeInput().toFixed(2),gear:tr.GetCurrentGear(),clutch:+tr.GetClutchFriction().toFixed(2),shifting:tr.IsSwitchingGear(),rpm:Math.round(eng.GetCurrentRPM()),maxRpm:eng.get_mMaxRPM(),contacts:wheels.filter(w=>w.contact).length,wheels,landing:$p.$buggyLanding||0,command:$p.$driveCommand||null,surface:surf,body:$p.$collisionFX?.contacts||0,belly:$p.$collisionFX?.bellyContacts||0,waiting:window.JoltRace.waiting()};
             let ring=$p.$universalTrace||($p.$universalTrace=[]);ring.push(sample);if(ring.length>300)ring.shift();
             $p.$universalDiagnostic=sample;$p.$driveLogTime=now;const prev=ring.findLast(x=>x.t<=sample.t-1);
@@ -15384,11 +15457,12 @@ l_DriveGame_render = $this => {
           const b=document.createElement("button");b.textContent="Тест: к воде";b.style="position:fixed;left:260px;top:125px;z-index:10;padding:10px;background:#ae762c;border:0;color:white;cursor:pointer";document.body.append(b);$this.$oasisTestButton=b;b.onclick=()=>{$this.$oasisTestPending=true;document.querySelector("#canvas")?.focus()};
         }
         if($this.$oasisTestPending&&$this.$desertMode){$this.$oasisTestPending=false;window.JoltRace.stop();window.JoltDesert.leave();const z=725,t=window.JoltDesert,x=t.center(z),yaw=Math.atan2(t.center(z+2)-t.center(z-2),4);l_DrivePhysics_reset($p,x,z,t.height(x,z)+1.15,0,yaw);$this.$cameraReady=0;l_DrivePhysics_position($p,$this.$position15);l_DrivePhysics_rotation($p,$this.$rotation6);}
-        if(!$this.$desertMode&&(window.JoltRoute.restore()||($this.$trackMode&&(window.JoltRace?.needsRestore?.()||window.JoltTerrain.distance($this.$position15.$x,$this.$position15.$z)>19)))){
+        if(!$this.$desertMode&&(window.JoltRoute.restore()||(($this.$trackMode||$this.$winterMode)&&(window.JoltRace?.needsRestore?.()||($this.$winterMode?window.JoltWinter.distance($this.$position15.$x,$this.$position15.$z)>75:window.JoltTerrain.distance($this.$position15.$x,$this.$position15.$z)>19))))){
+          // Winter recovery is the same ordered-checkpoint mechanism, not a race reset.
           const pos=$this.$position15;
           if($this.$highwayMode){const f=cbgm_Vector3__init_0(0,0,1).$mul($this.$rotation6);l_DrivePhysics_reset($p,350,Math.max(-2960,Math.min(2960,pos.$z)),1.15,0,f.$z>=0?0:Math.PI);}
-          else if($this.$trackMode){
-            const track=window.JoltTerrain;let best=window.JoltRace?.trackRecoveryIndex?.();if(best===null||best===undefined)best=track.nearestIndex(pos.$x,pos.$z);
+          else if($this.$trackMode||$this.$winterMode){
+            const track=$this.$winterMode?window.JoltWinter:window.JoltTerrain;let best=window.JoltRace?.trackRecoveryIndex?.();if(best===null||best===undefined)best=track.nearestIndex(pos.$x,pos.$z);
             const a=track.offset(best,0,1.15),f=track.heading(best);l_DrivePhysics_reset($p,a[0],a[2],a[1],0,Math.atan2(f[0],f[1]),true);
             window.JoltRace?.trackRecovered?.(best);
           }
@@ -15401,7 +15475,7 @@ l_DriveGame_render = $this => {
           if(reset){l_DrivePhysics_reset($p,reset.x,reset.z,reset.y,0,reset.yaw);$this.$cameraReady=0;l_DrivePhysics_position($p,$this.$position15);l_DrivePhysics_rotation($p,$this.$rotation6);}
         }
         if ($this.$position15.$y < (-15.0)) {
-            if ($this.$trackMode){const track=window.JoltTerrain,index=window.JoltRace?.trackRecoveryIndex?.();if(index===null||index===undefined)l_DrivePhysics_resetTrack($p);else{const a=track.offset(index,0,1.15),f=track.heading(index);l_DrivePhysics_reset($p,a[0],a[2],a[1],0,Math.atan2(f[0],f[1]),true);}window.JoltRace?.trackRecovered?.(index??track.start);}
+            if ($this.$trackMode||$this.$winterMode){const track=$this.$winterMode?window.JoltWinter:window.JoltTerrain,index=window.JoltRace?.trackRecoveryIndex?.();if(index===null||index===undefined){if($this.$winterMode){const p0=track.spawn();l_DrivePhysics_reset($p,p0.x,p0.z,p0.y,0,p0.yaw)}else l_DrivePhysics_resetTrack($p);}else{const a=track.offset(index,0,1.15),f=track.heading(index);l_DrivePhysics_reset($p,a[0],a[2],a[1],0,Math.atan2(f[0],f[1]),true);}window.JoltRace?.trackRecovered?.(index??track.start);}
             else if($this.$highwayMode)
                 l_DrivePhysics_reset($p,350,Math.max(-2960,Math.min(2960,$this.$position15.$z)),1.15,0,0);
             else
@@ -15528,6 +15602,7 @@ l_DriveGame_render = $this => {
         const watched=window.JoltLobby?.observeRace?.(spectatorContext?.cars||[],spectatorBots)||null;
         const viewPosition=watched?{$x:watched.x,$y:watched.y,$z:watched.z}:$this.$position15;
         if($this.$desertMode)l_DriveGame_desertLOD($this,viewPosition.$x,viewPosition.$z);
+        if($this.$winterMode&&!document.hidden){const screen=window.JoltLobby?.screen?.();if(!screen||screen==='play'||screen==='spectate')window.JoltWinterQuality?.update($dt);l_DriveGame_streamWinter($this,viewPosition.$x,viewPosition.$z);}
         const renderMatrix=$this.$chassis.$transform0.$val.data,renderPosition=$this.$renderPosition||($this.$renderPosition=cbgm_Vector3__init_());
         renderPosition.$set7(renderMatrix[12],renderMatrix[13],renderMatrix[14]);
         $this.$forward.$set7(renderMatrix[8],0,renderMatrix[10]);
@@ -15582,7 +15657,7 @@ l_DriveGame_render = $this => {
           $this.$desired.$set7(pos.$x+Math.sin(heading)*28,pos.$y+28*rig.pitch-.6+$this.$gamepadPitch*5,pos.$z+Math.cos(heading)*28);
         }
         // A flyby is a visual/sound event, never a physics or camera-rig force.
-        const routeKey=$this.$desertMode?"desert":$this.$highwayMode?"highway":$this.$trackMode?"track":"yard";
+        const routeKey=$this.$winterMode?"winter":$this.$desertMode?"desert":$this.$highwayMode?"highway":$this.$trackMode?"track":"yard";
         const aircraft=window.JoltAirTraffic.update($dt,raw.$x,raw.$y,raw.$z,rig.yaw,speed,(x,z)=>window.JoltTerrain.height(x,z),routeKey);
         // Preserve the driver's look control. A small temporary upward framing reveals the approaching aircraft.
         const acam=cam.$position9,atar=$this.$desired,manualLook=Math.abs(lookPitch)+Math.abs(lookYaw)>.12;
@@ -15625,6 +15700,7 @@ l_DriveGame_render = $this => {
         }
         var$1.$fieldOfView=watched?67:window.JoltNitro.cameraFov(l_DrivePhysics_speedKmh($p),$dt,$this.$cameraMode);
         var$1.$update();
+        window.JoltWinterWeather?.render({active:!!$this.$winterMode,dt:$dt,matrix:cam.$combined.$val.data,camera:[cam.$position9.$x,cam.$position9.$y,cam.$position9.$z],body:$this.$chassis.$transform0.$val.data,mode:$this.$cameraMode});
         {const gear=l_DrivePhysics_gear($p),brake=(!!$brakeHeld&&gear>=0)||$hand>.1;
           if($this.$realCarModel&&$this.$chassis){const materials=$this.$chassis.$materials0;
             for(let i=0;i<materials.$size0;i++){const mat=materials.$get(i),id=$rt_ustr(mat.$id1);if(id==='Taillight_Glass'){const emission=cbggg_Attributes_get(mat,cbggga_ColorAttribute_Emissive);if(emission)emission.$color2.$set11(brake?1:.34,brake?.025:.005,brake?.018:.009,1);}}
@@ -15656,7 +15732,7 @@ l_DriveGame_render = $this => {
               const powertrain=JSON.parse(document.documentElement.dataset.joltPowertrain||'{}');
               window.JoltAudio.driveState(l_DrivePhysics_gear($p),$brakeHeld,$gasHeld,nativeTrans.GetClutchFriction(),nativeTrans.IsSwitchingGear(),powertrain.maxRpm||9200,powertrain.ratios);
               const slipState=[];for(let i=0;i<4;i++){const w=l_DrivePhysics_wheelSlipState($p,i);if(!w){slipState.push(null);continue;}
-                const joint=jolt.wrapPointer($p.$vehicle.$GetWheel(i).$native_address,jolt.Wheel),surface=w.x>1500?window.JoltDesert.surface(w.x,w.z):l_TireEffects_paved($this.$tireEffects,w.x,w.z)?"road":"gravel";
+                const joint=jolt.wrapPointer($p.$vehicle.$GetWheel(i).$native_address,jolt.Wheel),surface=window.JoltWinter?.contains(w.x,w.z)?window.JoltWinter.surface(w.x,w.z):w.x>1500?window.JoltDesert.surface(w.x,w.z):l_TireEffects_paved($this.$tireEffects,w.x,w.z)?"road":"gravel";
                 slipState.push({...w,contact:true,surface,load:Math.max(.15,Math.min(1.0,joint.GetSuspensionLambda()/Math.max(.1,$p.$config.$massKg*9.81/480)))});
               }window.JoltAudio.tireState(slipState);if(haptic)window.JoltHaptics.tire(slipState,l_DrivePhysics_speedKmh($p),.05,0,0,aircraft?.rumble||0);
 
@@ -15673,6 +15749,7 @@ l_DriveGame_render = $this => {
           const remote=window.JoltLobby.remotePoses(),m=$this.$networkMat||($this.$networkMat=cbgm_Matrix4__init_());
           for(const e of remote){const matrices=e.pose.map(a=>{cbgm_Matrix4_set1(m,a[0],a[1],a[2],a[3],a[4],a[5],a[6],1,1,1);return Float32Array.from(m.$val.data)});$this.$rivalFrame.push({id:e.id,name:e.name,stale:e.stale,color:e.color,body:matrices[0],wheels:matrices.slice(1)});}
         }
+        window.JoltWinter?.renderNav(viewPosition.$x,viewPosition.$z,watched?watched.yaw:rig.yaw,$this.$rivalFrame,!!watched);
         if(window.JoltRemoteCars){const cp=$this.$camera.$position9;window.JoltRemoteCars.renderTags($this.$rivalFrame,$this.$camera.$combined.$val.data,document.getElementById("canvas")?.getBoundingClientRect(),!!$p.$config.$buggy,[cp.$x,cp.$y,cp.$z]);}
         {const mats=[$this.$chassis.$transform0.$val.data,...$this.$rivalFrame.map(e=>e.body)];const kind=window.JoltVehicleSelect.current()==='buggy'?2:1;
           window.JoltLampMatrices=mats;window.JoltDesertShadowCars=mats.map(m=>[m[12],m[13],m[14],Math.atan2(m[8],m[10])]);
@@ -15688,7 +15765,7 @@ l_DriveGame_render = $this => {
           if(visible)for(let t=12;t<600;t*=1.7){if(window.JoltTerrain.height(c.$x+sun[0]*t,c.$z+sun[2]*t)>c.$y+sun[1]*t){visible=false;break;}}
           window.JoltDesert.glare((sx*.5+.5)*100,(.5-sy*.5)*100,visible?Math.max(0,1-Math.max(Math.abs(sx),Math.abs(sy))*.65):0);
         }else {window.JoltShadowMap.off();}
-        var$1 = $this.$desertMode?$this.$desertSky:$this.$skyBox;
+        var$1 = $this.$winterMode?$this.$winterSky:$this.$desertMode?$this.$desertSky:$this.$skyBox;
         if (var$1 !== null) {
             var$4 = $this.$camera;
             if (var$4 === null) {
@@ -15725,7 +15802,7 @@ l_DriveGame_render = $this => {
             kji_Intrinsics_checkNotNullExpressionValue(var$4, $rt_s(323));
             $model = var$4;
             {const mt=$model.$transform0.$val.data,highway=!!$model.$highwayScenery||mt[12]>300;
-             if($this.$desertMode||highway!==!!$this.$highwayMode||!highway&&Math.hypot(mt[12]-viewPosition.$x,mt[14]-viewPosition.$z)>260)continue;}
+             if($this.$winterMode||$this.$desertMode||highway!==!!$this.$highwayMode||!highway&&Math.hypot(mt[12]-viewPosition.$x,mt[14]-viewPosition.$z)>260)continue;}
 
             var$4 = $this.$batch;
             if (var$4 === null) {
@@ -15740,6 +15817,7 @@ l_DriveGame_render = $this => {
             }
             var$4.$render0(var$5, var$23);
         }
+        if($this.$winterMode)l_DriveGame_renderWinter($this,viewPosition.$x,viewPosition.$z);
         if($this.$desertMode&&$this.$desertGroundChunks){
           const planes=l_DriveGame_frustumPlanes($this.$camera.$combined.$val.data);let drawn=0,triangles=0,active=0;
           for(const [key,ground] of $this.$desertGroundChunks){if(!$this.$desertChunkDesired.has(key))continue;active++;if(!l_DriveGame_visibleBox(planes,ground.bounds))continue;$this.$batch.$render0(ground.instance,$this.$environment0);drawn++;triangles+=ground.triangles;}
@@ -15753,6 +15831,7 @@ l_DriveGame_render = $this => {
             kji_Intrinsics_checkNotNullExpressionValue(var$4, $rt_s(323));
             $model = var$4;
             {const mt=$model.$transform0.$val.data,highway=!!$model.$highwayScenery||mt[12]>300;
+             if($this.$winterMode)continue;
              if($model.$trackFence&&(!$this.$trackMode||Math.hypot($model.$trackFence.x-viewPosition.$x,$model.$trackFence.z-viewPosition.$z)>290+$model.$trackFence.radius))continue;
              if($model.$mountainTree&&!$this.$trackMode)continue;
              if($model.$desertRock){const distance=Math.hypot($model.$desertRock.x-viewPosition.$x,$model.$desertRock.z-viewPosition.$z);if(!$this.$desertMode||distance>980||($model.$desertRock.near?distance>175:distance<=175))continue;}else if($model.$desertTile){const state=$model.$desertState,distance=state.distance??0;if(!$this.$desertMode||distance>2500||($model.$desertNear!==!!state.nearVisible))continue;}else if($this.$desertMode||highway!==!!$this.$highwayMode||highway&&!$model.$longHighway&&Math.abs(mt[14]-viewPosition.$z)>360||$model.$tree&&Math.hypot(mt[12]-viewPosition.$x,mt[14]-viewPosition.$z)>240)continue;}
@@ -15917,17 +15996,17 @@ l_DriveGame_render = $this => {
           }document.documentElement.dataset.joltVegetation=JSON.stringify({near:nearCount,far:farCount,total:window.JoltDesertVegetation.instances.length});
         }
         // Mountain race: clearly mark only the next ordered checkpoint, not every gate in view.
-        if($this.$trackMode&&!$this.$desertMode&&!watched){
+        if(($this.$trackMode||$this.$winterMode)&&!$this.$desertMode&&!watched){
           const q=window.JoltRace.checkpointTarget?.();
-          if(q&&Math.hypot(q.x-viewPosition.$x,q.z-viewPosition.$z)<218){
+          if(q&&Math.hypot(q.x-viewPosition.$x,q.z-viewPosition.$z)<($this.$winterMode?1100:218)){
             if(!$this.$mountainCheckpointModels){
               const make=(r,g,b)=>[l_DriveGame_box($this,.24,4.7,.36,cbgg_Color__init_(r,g,b,1)),l_DriveGame_box($this,.24,4.7,.36,cbgg_Color__init_(r,g,b,1)),l_DriveGame_box($this,14.1,.45,.38,cbgg_Color__init_(r,g,b,1))];
               $this.$mountainCheckpointModels={normal:make(.94,.67,.15),finish:make(.30,.91,.48)};
             }
             const models=q.finish?$this.$mountainCheckpointModels.finish:$this.$mountainCheckpointModels.normal;
-            const terrain=window.JoltTerrain,ends=[terrain.offset(q.index,6.9),terrain.offset(q.index,-6.9)],top=Math.max(ends[0][1],ends[1][1])+4.55,rot=Math.atan2(q.heading[0],q.heading[1])*180/Math.PI;
+            const terrain=$this.$winterMode?window.JoltWinter:window.JoltTerrain,ends=[terrain.offset(q.index,$this.$winterMode?9:6.9),terrain.offset(q.index,$this.$winterMode?-9:-6.9)],top=Math.max(ends[0][1],ends[1][1])+4.55,rot=Math.atan2(q.heading[0],q.heading[1])*180/Math.PI;
             for(let i=0;i<2;i++){const [x,y,z]=ends[i],h=top-y;models[i].$transform0.$setToTranslation(x,y+h/2,z).$rotate(cbgm_Vector3_Y,rot).$scale(1,h/4.7,1);$this.$batch.$render0(models[i],$this.$environment0);}
-            models[2].$transform0.$setToTranslation((ends[0][0]+ends[1][0])/2,top,(ends[0][2]+ends[1][2])/2).$rotate(cbgm_Vector3_Y,rot);$this.$batch.$render0(models[2],$this.$environment0);
+            models[2].$transform0.$setToTranslation((ends[0][0]+ends[1][0])/2,top,(ends[0][2]+ends[1][2])/2).$rotate(cbgm_Vector3_Y,rot).$scale($this.$winterMode?18.2/14.1:1,1,1);$this.$batch.$render0(models[2],$this.$environment0);
           }
         }
         if($this.$desertMode&&$this.$desertGates){const rp=window.JoltDesert.raceProgress();for(const [i,inst] of $this.$desertGates.entries()){if(!watched&&(i===0&&rp.checkpoint>3||i===1&&rp.checkpoint<rp.total-3))continue;const m=inst.$transform0.$val.data;if(Math.hypot(m[12]-viewPosition.$x,m[14]-viewPosition.$z)<1700)$this.$batch.$render0(inst,$this.$environment0);}}
@@ -41655,7 +41734,8 @@ cgxgtbwa_AssetLoadImpl$5_onSuccess0 = ($this, $url, $result) => {
             if ($assetTypeStr.$equals($rt_s(109)))
                 $assetType = cgxgtbwa_AssetType_Directory;
             {const path=$rt_ustr(var$15).replace(/^\//,"");
-              if(/^desert\/tile-.*\.g3dj$/.test(path)&&!new URLSearchParams(location.search).has("handling-test")){
+              if(/^winter\//.test(path)){(window.JoltWinterDeferred||(window.JoltWinterDeferred=[])).push(path);}
+              else if(/^desert\/tile-.*\.g3dj$/.test(path)&&!new URLSearchParams(location.search).has("handling-test")){
                 (window.JoltDesertDeferred||(window.JoltDesertDeferred=[])).push(path);
               }else cgxgtbwa_AssetLoadImpl_addAssetToQueue($this.$this$07, var$15, $assetType, $fileType, null, $shouldOverwriteLocalData);
             }
@@ -51660,6 +51740,7 @@ l_TireEffects__init_0 = var_0 => {
     return var_1;
 },
 l_TireEffects_paved = ($this, $x, $z) => {
+    if(window.JoltWinter?.contains($x,$z))return 0;
     if($x>1500)return window.JoltDesert.surface($x,$z)==="road"?1:0;
     if(Math.abs($x-350)<15.8&&Math.abs($z)<2998)return 1;
     let $limit, $$this$any$iv, var$5, var$6, var$7, $element$iv, $dx, $dz, var$11;
@@ -51839,12 +51920,13 @@ l_TireEffects_draw = ($this, $p, $dt, rivals=[]) => {
       }
       document.documentElement.dataset.joltWheelSlip=JSON.stringify(meter);
     }
-    $dust = !$onRoad && !(window.JoltDesert?.waterDepth($this.$carPos.$x,$this.$carPos.$z)>.02) && l_DrivePhysics_speedKmh($p) > ($this.$carPos.$x>1500?8:18) ? 1 : 0;
+    const winterSnow=!!window.JoltWinter?.contains($this.$carPos.$x,$this.$carPos.$z)&&window.JoltWinter.surface($this.$carPos.$x,$this.$carPos.$z)==='snow';
+    $dust = !$onRoad && !(window.JoltWinter?.contains($this.$carPos.$x,$this.$carPos.$z)&&!winterSnow) && !(window.JoltDesert?.waterDepth($this.$carPos.$x,$this.$carPos.$z)>.02) && l_DrivePhysics_speedKmh($p) > ($this.$carPos.$x>1500||winterSnow?8:18) ? 1 : 0;
     a: {
         $this.$spawnTimer = $this.$spawnTimer + $dt;
-        if (!desertDust&&!(window.JoltDesert?.waterDepth($this.$carPos.$x,$this.$carPos.$z)>.02)&&!(!$slide && !$dust) && $this.$spawnTimer > ($this.$carPos.$x>1500?($dust&&$slide?.025:.04):.10000000149011612)) {
+        if (!desertDust&&!(window.JoltDesert?.waterDepth($this.$carPos.$x,$this.$carPos.$z)>.02)&&!(!$slide && !$dust) && $this.$spawnTimer > ($this.$carPos.$x>1500?($dust&&$slide?.025:.04):winterSnow?.045:.10000000149011612)) {
             $this.$spawnTimer = 0.0;
-            $i = $dust&&$slide&&$this.$carPos.$x>1500?0:2;
+            $i = $dust&&($slide&&$this.$carPos.$x>1500||winterSnow)?0:2;
             while (true) {
                 if ($i >= 4)
                     break a;
@@ -51867,10 +51949,11 @@ l_TireEffects_draw = ($this, $p, $dt, rivals=[]) => {
                     }
                     if ($particle !== null) {
                         l_TireEffects$Particle_setAge($particle, 0.0);
-                        l_TireEffects$Particle_setLife($particle, !$dust ? .85 : ($this.$carPos.$x>1500?2.45:1.10));
+                        l_TireEffects$Particle_setLife($particle, !$dust ? .85 : ($this.$carPos.$x>1500?2.45:winterSnow?1.50:1.10));
                         l_TireEffects$Particle_setDust($particle, $dust);
                         ((l_TireEffects$Particle_getPos($particle)).$set6($this.$contact)).$add7(0.0, 0.11999999731779099, 0.0);
                         if($dust&&$slide&&$this.$carPos.$x>1500){const v=$p.$car.$GetLinearVelocity(),loc=$p.$car.$GetRotation().$Conjugated().$MulVec3(v),side=Math.min(3,Math.max(-3,loc.$GetX()*.24)),rotation=$p.$car.$GetRotation(),local=j_JoltNew_Vec3(-side,0,-.8),spray=rotation.$MulVec3(local);(l_TireEffects$Particle_getVel($particle)).$set7(spray.$GetX()+cbgm_MathUtils_random(-.6,.6),1.5+Math.abs(side)*.22,spray.$GetZ()+cbgm_MathUtils_random(-.6,.6));cgxji_IDLBase_dispose(local);}
+                        else if(winterSnow&&$dust){const v=$p.$car.$GetLinearVelocity(),l=Math.hypot(v.$GetX(),v.$GetZ())||1;(l_TireEffects$Particle_getVel($particle)).$set7(-v.$GetX()/l*1.05+cbgm_MathUtils_random(-.35,.35),.8+cbgm_MathUtils_random(0,.6),-v.$GetZ()/l*1.05+cbgm_MathUtils_random(-.35,.35));}
                         else (l_TireEffects$Particle_getVel($particle)).$set7(cbgm_MathUtils_random((-0.2800000011920929), 0.2800000011920929), !$dust ? .55 : ($this.$carPos.$x>1500?1.1:.32), cbgm_MathUtils_random((-0.2800000011920929), 0.2800000011920929));
                     }
                 }
@@ -51896,6 +51979,12 @@ l_TireEffects_draw = ($this, $p, $dt, rivals=[]) => {
         }
       }
     }
+    if(window.JoltWinter?.active&&!window.JoltRace.waiting()){
+      $this.$winterRivalSnowClock=($this.$winterRivalSnowClock||0)+$dt;if($this.$winterRivalSnowClock>.13){const elapsed=$this.$winterRivalSnowClock;$this.$winterRivalSnowClock=0;const old=$this.$winterRivalSnowPositions||[];$this.$winterRivalSnowPositions=rivals.map(e=>[e.body[12],e.body[14]]);
+        for(let i=0;i<rivals.length;i++){const m=rivals[i].body,x=m[12],z=m[14];if(!old[i]||Math.hypot(x-old[i][0],z-old[i][1])/elapsed<5||Math.hypot(x-$this.$carPos.$x,z-$this.$carPos.$z)>180||window.JoltWinter.surface(x,z)!=='snow')continue;
+          const p=$this.$particles.data.find(p=>l_TireEffects$Particle_getAge(p)>=l_TireEffects$Particle_getLife(p));if(!p)break;const xx=x-m[8]*1.6,zz=z-m[10]*1.6;l_TireEffects$Particle_setAge(p,0);l_TireEffects$Particle_setLife(p,1.5);l_TireEffects$Particle_setDust(p,1);p.$waterSplash=false;l_TireEffects$Particle_getPos(p).$set7(xx,window.JoltWinter.height(xx,zz)+.24,zz);l_TireEffects$Particle_getVel(p).$set7(-m[8]*.9,.9,-m[10]*.9);
+        }}
+    }
     if(desertDust){document.documentElement.dataset.joltWaterSplashes=String(waterSplashCount);document.documentElement.dataset.joltWaterDrops=String($this.$particles.data.filter(p=>p.$waterSplash&&l_TireEffects$Particle_getAge(p)<l_TireEffects$Particle_getLife(p)).length);}
     $visible = 0;
     var$23 = $this.$particles.data;
@@ -51910,10 +51999,11 @@ l_TireEffects_draw = ($this, $p, $dt, rivals=[]) => {
                 (l_TireEffects$Particle_getPos($particle)).$mulAdd(l_TireEffects$Particle_getVel($particle), $dt);
                 if($particle.$waterSplash){const q=l_TireEffects$Particle_getPos($particle),o=window.JoltDesert?.oasis;if(o&&q.$y<Math.max(window.JoltTerrain.height(q.$x,q.$z),window.JoltDesert.waterDepth(q.$x,q.$z)>.004?o.y:-Infinity)){l_TireEffects$Particle_setAge($particle,l_TireEffects$Particle_getLife($particle));var$24++;continue;}}
                 $t = l_TireEffects$Particle_getAge($particle) / l_TireEffects$Particle_getLife($particle);
-                $opacity = (!l_TireEffects$Particle_getDust($particle) ? 0.18000000715255737 : ($this.$carPos.$x>1500?.79:.15)) * kr_RangesKt___RangesKt_coerceIn(jl_Math_sin(3.1415927410125732 * $t), 0.0, 1.0);
+                const snowParticle=!!window.JoltWinter?.contains(l_TireEffects$Particle_getPos($particle).$x,l_TireEffects$Particle_getPos($particle).$z);
+                $opacity = (!l_TireEffects$Particle_getDust($particle) ? 0.18000000715255737 : ($this.$carPos.$x>1500?.79:snowParticle?.56:.15)) * kr_RangesKt___RangesKt_coerceIn(jl_Math_sin(3.1415927410125732 * $t), 0.0, 1.0);
                 $decal = l_TireEffects$Particle_getDecal($particle);
                 $decal.$setPosition0(l_TireEffects$Particle_getPos($particle));
-                $decal.$setScale($particle.$waterSplash?($particle.$dropSize||.08)*(1.+.18*$t):0.28 + $t * ($this.$carPos.$x>1500?6.0:1.35));
+                $decal.$setScale($particle.$waterSplash?($particle.$dropSize||.08)*(1.+.18*$t):0.28 + $t * ($this.$carPos.$x>1500?6.0:snowParticle?2.6:1.35));
                 if($particle.$waterSplash){
                   // Generate a 32x32 transparent droplet with a darker rim and
                   // a small specular highlight, without external assets.
@@ -51936,6 +52026,7 @@ l_TireEffects_draw = ($this, $p, $dt, rivals=[]) => {
                 if($particle.$waterSplash)$decal.$setColor0(.84,.94,1.,.60*Math.sin(Math.PI*$t)*(1.-.25*$t));
                 else if (!l_TireEffects$Particle_getDust($particle))
                     $decal.$setColor0(0.7799999713897705, 0.800000011920929, 0.8199999928474426, $opacity);
+                else if(snowParticle)$decal.$setColor0(.91,.95,1.,$opacity);
                 else
                     $decal.$setColor0(0.7599999904632568, 0.6499999761581421, 0.4300000071525574, $opacity);
                 $this.$decals.$add16($decal);
@@ -54155,12 +54246,12 @@ let l_SkyBox__init_ = ($this, desert=false) => {
     let var$1, var$2, var$3, var$4, var$5, var$6, var$7, var$8;
     jl_Object__init_($this);
     var$1 = new cbgg_Cubemap;
-    var$2 = cbg_Gdx_files.$internal(desert?$rt_str("desert/px.jpg"):$rt_s(1062));
-    var$3 = cbg_Gdx_files.$internal(desert?$rt_str("desert/nx.jpg"):$rt_s(1063));
-    var$4 = cbg_Gdx_files.$internal(desert?$rt_str("desert/py.jpg"):$rt_s(1064));
-    var$5 = cbg_Gdx_files.$internal(desert?$rt_str("desert/ny.jpg"):$rt_s(1065));
-    var$6 = cbg_Gdx_files.$internal(desert?$rt_str("desert/pz.jpg"):$rt_s(1066));
-    var$7 = cbg_Gdx_files.$internal(desert?$rt_str("desert/nz.jpg"):$rt_s(1067));
+    var$2 = cbg_Gdx_files.$internal(desert==='winter'?$rt_str("winter/sky/px.jpg"):desert?$rt_str("desert/px.jpg"):$rt_s(1062));
+    var$3 = cbg_Gdx_files.$internal(desert==='winter'?$rt_str("winter/sky/nx.jpg"):desert?$rt_str("desert/nx.jpg"):$rt_s(1063));
+    var$4 = cbg_Gdx_files.$internal(desert==='winter'?$rt_str("winter/sky/py.jpg"):desert?$rt_str("desert/py.jpg"):$rt_s(1064));
+    var$5 = cbg_Gdx_files.$internal(desert==='winter'?$rt_str("winter/sky/ny.jpg"):desert?$rt_str("desert/ny.jpg"):$rt_s(1065));
+    var$6 = cbg_Gdx_files.$internal(desert==='winter'?$rt_str("winter/sky/pz.jpg"):desert?$rt_str("desert/pz.jpg"):$rt_s(1066));
+    var$7 = cbg_Gdx_files.$internal(desert==='winter'?$rt_str("winter/sky/nz.jpg"):desert?$rt_str("desert/nz.jpg"):$rt_s(1067));
     cbgg_Cubemap__init_0(var$1, var$2, var$3, var$4, var$5, var$6, var$7);
     $this.$cube = var$1;
     var$7 = new cbgg_Mesh;
@@ -54669,7 +54760,7 @@ l_DrivePhysics__init_ = ($this, $config) => {
     $this.$filter = jpcb_ObjectVsBroadPhaseLayerFilterTable__init_1($this.$broad, 2, $this.$pair, 2);
     jc_Factory_set_sInstance($this.$factory);
     j_Jolt_RegisterTypes();
-    $this.$system.$Init0(2048, 0, 16384, 8192, $this.$broad, $this.$filter, $this.$pair);
+    $this.$system.$Init0(4096, 0, 16384, 8192, $this.$broad, $this.$filter, $this.$pair);
     var$2 = $this.$system.$GetBodyInterface();
     kji_Intrinsics_checkNotNullExpressionValue(var$2, $rt_s(1076));
     $this.$bodies = var$2;
@@ -55000,8 +55091,8 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
         let target=blend[i];const contactNow=wheel.$HasContact(),wasContact=(p.$sandContacts||(p.$sandContacts=[false,false,false,false]))[i];p.$sandContacts[i]=contactNow;
         if(contactNow){
           const q=wheel.$GetContactPosition(),x=q.$GetX(),z=q.$GetZ();
-          const type=x>1500?window.JoltDesert.surface(x,z):"road";
-          target=type==="sand"?1:type==="gravel"?.72:type==="water"?.85:0;
+          const type=window.JoltWinter?.contains(x,z)?window.JoltWinter.surface(x,z):x>1500?window.JoltDesert.surface(x,z):"road";
+          target=type==="sand"?1:type==="gravel"?.72:type==="water"?.85:type==="snow"?.45:type==="ice"?.65:0;
           count++;
         }
         blend[i]=contactNow&&!wasContact?target:blend[i]+(target-blend[i])*.075;
@@ -55199,7 +55290,7 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
     if(!p.$nativeESCOff&&!p.$buggySportMode&&(buggy||cfg.$buggy)){
       const terrainBuggy=buggy&&!cfg.$buggyTerrainLegacy;
       const pos=p.$car.$GetPosition(),x=pos.$GetX(),z=pos.$GetZ(),ground=window.JoltTerrain.height(x,z),clearance=pos.$GetY()-ground;
-      const vy=v.$GetY(),desert=x>1500;
+      const vy=v.$GetY(),desert=x>1500||!!window.JoltWinter?.contains(x,z);
       // Only wheel contact or resting chassis contact permits restoring torque.
       // No automatic attitude correction between takeoff and landing.
       if(contacts>0 || (clearance<.65&&Math.abs(vy)<1.8&&speed<15)){
@@ -55672,7 +55763,7 @@ l_DrivePhysics_step = ($this, $throttle, $steering, $handbrake, $serviceBrake, $
     if(!terrainSportBuggy&&!ferrariSurface&&$onGround&&l_DrivePhysics_speedKmh($this)>20){
       const pos=$this.$car.$GetPosition(),x=pos.$GetX(),z=pos.$GetZ();
       // Skip the flat polygon and highway; only soften excessive roll at the edge of the hill circuit.
-      if(x<300&&(Math.abs(x)>110||Math.abs(z)>140)){
+      if(x<300&&!window.JoltWinter?.contains(x,z)&&(Math.abs(x)>110||Math.abs(z)>140)){
         const d=window.JoltTerrain.distance(x,z);
         if(d>4.5&&d<10){
           l_DrivePhysics_rotation($this,$this.$assistRotation);

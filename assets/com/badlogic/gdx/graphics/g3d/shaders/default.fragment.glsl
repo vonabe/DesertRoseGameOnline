@@ -118,6 +118,7 @@ varying float v_fog;
 
 varying highp vec3 v_sceneWorld;
 varying highp float v_sceneDepth;
+uniform highp vec4 u_cameraPosition;
 highp float groundHash(highp vec2 p){return fract(sin(dot(mod(p,2048.0),vec2(127.1,311.7)))*43758.5453);}
 highp float groundNoise(highp vec2 p){
  highp vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
@@ -143,7 +144,8 @@ float carShadow(highp vec3 p,highp vec4 car){
  if(length(p.xz-car.xz)>19.0 || p.y>car.y-.17)return 0.0;
  highp vec3 o=carLocal(p,car);
  highp float c=cos(car.w),s=sin(car.w);
- highp vec3 d=vec3(desertSun.x*c-desertSun.z*s,desertSun.y,desertSun.x*s+desertSun.z*c);
+ highp vec3 sun=p.x < -2500. ? normalize(vec3(-.75,.24,-.66)) : desertSun;
+ highp vec3 d=vec3(sun.x*c-sun.z*s,sun.y,sun.x*s+sun.z*c);
  float body=ellipsoidShadow(o+vec3(0,.11,0),d,vec3(1.02,.52,2.18));
  float cabin=ellipsoidShadow(o-vec3(0,.36,-.22),d,vec3(.75,.38,1.18));
  float wheels=max(max(ellipsoidShadow(o-vec3(.88,-.25,1.3),d,vec3(.16,.36,.36)),ellipsoidShadow(o-vec3(-.88,-.25,1.3),d,vec3(.16,.36,.36))),max(ellipsoidShadow(o-vec3(.88,-.25,-1.3),d,vec3(.16,.36,.36)),ellipsoidShadow(o-vec3(-.88,-.25,-1.3),d,vec3(.16,.36,.36))));
@@ -218,8 +220,22 @@ float trueShadow(highp vec3 p){
  }
  return mix(far,sh,edge);
 }
+// Connected blue-ice fissures from a warped cellular distance field.
+highp float iceCrack(highp vec2 p){
+ highp vec2 base=floor(p),f=fract(p);
+ highp float first=10.,second=10.;
+ for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+   highp vec2 cell=vec2(float(i),float(j)),g=base+cell;
+   highp vec2 jitter=vec2(groundHash(g),groundHash(g+vec2(47.2,-19.7)))*.78+.11;
+   highp vec2 delta=cell+jitter-f;
+   highp float d=dot(delta,delta);
+   if(d<first){second=first;first=d;}else if(d<second)second=d;
+ }
+ return 1.-smoothstep(.012,.065,sqrt(second)-sqrt(first));
+}
 float roadSection(highp float z,highp float a,highp float b){return smoothstep(a-40.,a+40.,z)*(1.-smoothstep(b-40.,b+40.,z));}
 void main() {
+ float winterSnow=0.;float winterIce=0.;
 	#if defined(normalFlag)
 		vec3 normal = v_normal;
 	#endif // normalFlag
@@ -245,6 +261,44 @@ void main() {
   #if defined(diffuseColorFlag) && !defined(diffuseTextureFlag) && defined(normalFlag)
     highp vec2 p=v_sceneWorld.xz;
     float nearDetail=1.0-smoothstep(12.0,90.0,v_sceneDepth);
+    // Winter materials are deliberately unique terrain markers. Other white
+    // objects, vehicle paint and decorative snow caps retain their own materials.
+    if(p.x < -2500.0){
+      float fresh=1.-step(.008,distance(diffuse.rgb,vec3(.91,.94,.98)));
+      float packedSnow=1.-step(.008,distance(diffuse.rgb,vec3(.67,.74,.83)));
+      winterSnow=max(fresh,packedSnow);
+      winterIce=1.-step(.015,distance(diffuse.rgb,vec3(.36,.58,.73)));
+      if(winterSnow>.5){
+        float macro=groundNoise(p*.027)*.55+groundNoise(p*.128)*.45;
+        float drift=groundNoise(p*.32)*.65+groundNoise(p*1.7)*.35;
+        float grains=groundNoise(p*18.)*.68+groundNoise(p*37.)*.32;
+        vec3 clean=mix(vec3(.80,.86,.93),vec3(.98,.985,.995),macro);
+        // Drifts are pale blue in hollows, snow-covered granite on steep faces.
+        float rock=(1.-smoothstep(.35,.68,v_normal.y))*smoothstep(.30,.72,macro);
+        vec3 stone=mix(vec3(.33,.37,.45),vec3(.59,.62,.65),groundNoise(p*.21));
+        stone*=.86+.12*sin(v_sceneWorld.y*.43+4.*groundNoise(p*.10));
+        clean=mix(clean,stone,rock*.85*fresh);
+        clean*=.94+.08*drift+.04*grains*nearDetail;
+        vec3 pressed=mix(vec3(.52,.61,.70),vec3(.78,.83,.88),macro);
+        pressed*=.89+.10*drift+.11*grains*nearDetail;
+        diffuse.rgb=mix(clean,pressed,packedSnow);
+      }else if(winterIce>.5){
+        highp vec2 lake=(p-vec2(-5850.,1350.))/vec2(1050.,1600.);
+        float edge=smoothstep(.83,1.005,length(lake));
+        float flow=groundNoise(p*.026)*.58+groundNoise(p*.16)*.42;
+        vec3 blue=mix(vec3(.18,.37,.52),vec3(.58,.78,.85),flow);
+        float fissure=0.;
+        if(v_sceneDepth<180.){
+          highp vec2 w=p*.085+vec2(groundNoise(p*.14),groundNoise(p*.14+31.))*1.15;
+          fissure=iceCrack(w)*(1.-smoothstep(70.,180.,v_sceneDepth));
+          float shallow=groundNoise(p*1.3)*.65+groundNoise(p*3.4)*.35;
+          blue*=.9+.15*shallow;
+        }
+        blue=mix(blue,vec3(.76,.88,.92),fissure*.53);
+        float frost=smoothstep(.60,.81,groundNoise(p*.22)*.65+groundNoise(p*.045)*.35);
+        diffuse.rgb=mix(blue,vec3(.84,.90,.96),max(frost*.47,edge*.90));
+      }
+    }
     if(p.x>1500.0 && distance(diffuse.rgb,vec3(.71,.49,.28))<.035){
       float large=groundNoise(p*.026)*.65+groundNoise(p*.18)*.35;
       float stony=smoothstep(.55,.78,large);
@@ -370,15 +424,43 @@ void main() {
         b+=(texture2D(u_bakedMap,buv+vec2(texel.x,0.)).r+texture2D(u_bakedMap,buv-vec2(texel.x,0.)).r+texture2D(u_bakedMap,buv+vec2(0.,texel.y)).r+texture2D(u_bakedMap,buv-vec2(0.,texel.y)).r)*.15;
         baked=b*.39; }
       gl_FragColor.rgb*=1.0-max(shadow,baked);
+   }else if(v_sceneWorld.x < -2500.0 && (winterSnow>.5||winterIce>.5)){
+      float winterCarShadow=max(max(carShadow(v_sceneWorld,u_desertCar0),carShadow(v_sceneWorld,u_desertCar1)),max(carShadow(v_sceneWorld,u_desertCar2),carShadow(v_sceneWorld,u_desertCar3)));
+      gl_FragColor.rgb*=1.-winterCarShadow*.82;
    }
    #ifdef normalFlag
       highp vec3 n=normalize(v_normal);
       float lamp=playerHeadlights(v_sceneWorld,n,u_desertCar0,u_lamp0)+headlights(v_sceneWorld,n,u_desertCar1,u_lamp1)+headlights(v_sceneWorld,n,u_desertCar2,u_lamp2)+headlights(v_sceneWorld,n,u_desertCar3,u_lamp3);
       gl_FragColor.rgb+=diffuse.rgb*vec3(1.0,.95,.83)*min(1.1,lamp);
+      // Stable, world-space glints on snow crystals. Fade with distance to
+      // avoid subpixel flicker and emphasize real headlamp illumination.
+      if(winterSnow>.5||winterIce>.5){
+        highp vec2 crystal=v_sceneWorld.xz*26.;
+        highp vec2 cell=floor(crystal),local=fract(crystal)-.5;
+        float crystalMask=step(.978,groundHash(cell));
+        float source=crystalMask*(1.-smoothstep(.07,.31,length(local)));
+        float glint=source*(1.-smoothstep(9.,42.,v_sceneDepth));
+        gl_FragColor.rgb+=vec3(.87,.95,1.)*glint*(.13+3.1*min(1.,lamp))*winterSnow;
+        // A broad cold reflection on ice and a tighter headlight highlight.
+        if(winterIce>.5){
+          highp vec3 toEye=normalize(u_cameraPosition.xyz-v_sceneWorld);
+          float fresnel=.025+.73*pow(1.-clamp(dot(n,toEye),0.,1.),5.);
+          float polish=.32+.58*groundNoise(v_sceneWorld.xz*.18);
+          highp vec3 reflected=reflect(-toEye,n);
+          vec3 skyIce=mix(vec3(.58,.70,.80),vec3(.18,.30,.48),smoothstep(.05,.75,reflected.y));
+          float warmth=pow(max(0.,dot(normalize(vec3(-.75,.12,-.66)),reflected)),8.);
+          skyIce=mix(skyIce,vec3(.83,.68,.59),warmth*.5);
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,skyIce,fresnel*polish);
+          gl_FragColor.rgb+=vec3(.29,.50,.66)*polish*.42*min(lamp,1.5);
+          gl_FragColor.rgb+=vec3(.80,.92,1.)*glint*.65*min(lamp,1.);
+        }
+      }
    #endif
    // Cool atmospheric distance haze and contrast, avoiding flat saturated colors.
    float haze=smoothstep(95.0,550.0,v_sceneDepth)*.70;
-   if(v_sceneWorld.x>1500.0){float desertHaze=smoothstep(160.0,2100.0,v_sceneDepth)*.80;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.88,.63,.44),desertHaze);}else gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.54,.65,.73),haze);
+   if(v_sceneWorld.x>1500.0){float desertHaze=smoothstep(160.0,2100.0,v_sceneDepth)*.80;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.88,.63,.44),desertHaze);}
+   else if(v_sceneWorld.x < -2500.0){float winterHaze=smoothstep(140.,4000.,v_sceneDepth)*.88;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.58,.70,.80),winterHaze);}
+   else gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.54,.65,.73),haze);
 	#ifdef fogFlag
 		gl_FragColor.rgb = mix(gl_FragColor.rgb, u_fogColor.rgb, v_fog);
 	#endif // end fogFlag
