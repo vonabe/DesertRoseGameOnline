@@ -31,6 +31,7 @@ jobs:
           touch _site/.nojekyll
           # Original audio files stay intact. If ffmpeg is already present,
           # the playlist generator also measures a matching playback gain.
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
           python3 tools/generate-playlist.py _site --normalize
           test ! -e _site/assets/network/qa-local.js
           test -z "$(find _site/assets/music -type f ! -name radio.js -print)"

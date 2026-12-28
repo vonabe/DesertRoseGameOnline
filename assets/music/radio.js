@@ -4,6 +4,7 @@
  'use strict';
  const musicBase=new URL('music/',document.baseURI);
  let tracks=[],bag=[],idx=-1,loadedIdx=-1,ready=false,playlistError=false;
+ let remoteTracks=[],localChosen=false,localUrls=[];
  let enabled=true,volume=30,paused=false,muted=false,activated=false,loading=true,countdown=false,request=0,pendingPlay=null;
  let duck=1,effect=0,pulse=0,pulseUntil=0,duckFrame=0,duckTime=0;
  const failed=new Set(),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -18,7 +19,10 @@
  const nextButton=document.createElement('button');nextButton.type='button';nextButton.textContent='⏭';nextButton.setAttribute('aria-label','Следующий трек');nextButton.style='float:right;margin:4px 0 0 5px;padding:2px 6px;border:0;border-radius:4px;background:#37536c;color:white;cursor:pointer';
  const name=document.createElement('span');name.style='display:block;color:#a9c5d6;padding:6px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
  const slider=document.createElement('input');slider.type='range';slider.min='0';slider.max='100';slider.step='1';slider.value=volume;slider.style='width:100%;margin:7px 0 1px;accent-color:#70d9f9';slider.setAttribute('aria-label','Громкость музыки');
- panel.append(button,nextButton,name,slider);document.body.append(panel);
+ const folder=document.createElement('input');folder.type='file';folder.multiple=true;folder.webkitdirectory=true;folder.accept='audio/*,.mp3,.ogg,.wav,.m4a,.flac,.opus,.json';folder.style='display:none';
+ const choose=document.createElement('button');choose.type='button';choose.textContent='Моя музыка';choose.style='border:0;border-radius:4px;padding:5px 8px;background:#37536c;color:white;font:600 12px system-ui;cursor:pointer';choose.title='Выбрать локальную папку с музыкой; файлы остаются на устройстве';
+ const resetLocal=document.createElement('button');resetLocal.type='button';resetLocal.textContent='Сбросить';resetLocal.style='margin-left:5px;border:0;border-radius:4px;padding:5px 8px;background:#25343b;color:white;font:600 12px system-ui;cursor:pointer;display:none';
+ panel.append(button,nextButton,name,slider,choose,resetLocal,folder);document.body.append(panel);
  function report(){
    const track=tracks[idx]||null;
    button.textContent='♪ Музыка · '+(enabled?'вкл.':'выкл.');
@@ -75,6 +79,27 @@
  window.addEventListener('keydown',gesture,{passive:true});window.addEventListener('pointerdown',gesture,{passive:true});document.addEventListener('visibilitychange',reconcile);
  media.addEventListener('timeupdate',report);media.addEventListener('play',report);media.addEventListener('pause',report);media.addEventListener('loadedmetadata',report);media.addEventListener('ended',next);media.addEventListener('error',trackError);
  window.JoltRadio={enabled:()=>enabled,setEnabled:enable,setPaused(v){paused=!!v;if(paused)clearDuck();reconcile();},setMuted(v){muted=!!v;if(muted)clearDuck();reconcile();},setLoading,setCountdown,effectLevel,duckFor,next,report};
+ function useTracks(list){
+   media.pause();request++;pendingPlay=null;loadedIdx=-1;idx=-1;failed.clear();tracks=list;let previous=-1;
+   try{const saved=localStorage.getItem('jolt-public-radio-track');previous=tracks.findIndex(t=>t.src===saved);}catch(e){}
+   const initial=shuffled(previous);idx=initial.length?initial.pop():(tracks.length?0:-1);bag=shuffled(idx);persist();ready=true;reconcile();
+ }
+ function releaseLocal(){for(const url of localUrls)URL.revokeObjectURL(url);localUrls=[];}
+ async function importLocalFiles(selection){
+   const files=Array.from(selection||[]);let listed=[];
+   const manifest=files.find(f=>f.name.toLowerCase()==='playlist.json');
+   if(manifest)try{const data=JSON.parse(await manifest.text());listed=Array.isArray(data)?data:data?.tracks||[];}catch(e){}
+   const gainByName=new Map();
+   for(const row of listed)if(row&&typeof row.file==='string'){let filename=row.file.split('/').pop();try{filename=decodeURIComponent(filename)}catch(e){}gainByName.set(filename.toLowerCase(),row);}
+   let list=[],urls=[];
+   for(const f of files){if(list.length>=300||!/\.(mp3|ogg|oga|wav|m4a|aac|flac|opus|webm|mp4)$/i.test(f.name))continue;const row=gainByName.get(f.name.toLowerCase())||{},url=URL.createObjectURL(f);urls.push(url);list.push({src:url,name:typeof row.name==='string'?row.name:f.name.replace(/\.[^.]+$/,''),gain:Number.isFinite(row.gain)?clamp(row.gain,0,1):.4})}
+   if(!list.length){name.textContent='В выбранной папке нет аудиофайлов';return false}
+   media.pause();media.src='';releaseLocal();localUrls=urls;localChosen=true;playlistError=false;resetLocal.style.display='';choose.textContent='Моя музыка ('+list.length+')';activated=true;useTracks(list);return true;
+ }
+ choose.onclick=()=>folder.click();folder.onchange=()=>{importLocalFiles(folder.files).catch(()=>{name.textContent='Не удалось открыть локальную музыку'});folder.value='';};
+ resetLocal.onclick=()=>{media.pause();media.src='';releaseLocal();localChosen=false;resetLocal.style.display='none';choose.textContent='Моя музыка';useTracks(remoteTracks);};
+ window.JoltRadio.importLocalFiles=importLocalFiles;
+ window.addEventListener('beforeunload',releaseLocal);
  function normalize(rows){
    if(!Array.isArray(rows))return [];
    const seen=new Set(),result=[];
@@ -111,8 +136,6 @@
    if(!manifestOk)throw Error('Playlist unavailable');return rows;
  }
  playlist().then(rows=>{
-   tracks=normalize(rows);
-   let previous=-1;try{const saved=localStorage.getItem('jolt-public-radio-track');previous=tracks.findIndex(t=>t.src===saved);}catch(e){}
-   const initial=shuffled(previous);idx=initial.length?initial.pop():(tracks.length?0:-1);bag=shuffled(idx);persist();
- }).catch(()=>{playlistError=true;}).finally(()=>{ready=true;reconcile();});
+   remoteTracks=normalize(rows);if(!localChosen)useTracks(remoteTracks);
+ }).catch(()=>{if(!localChosen)playlistError=true;}).finally(()=>{ready=true;reconcile();});
 })();
