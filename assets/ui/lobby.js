@@ -1,7 +1,7 @@
 /* One entry point for solo rooms and direct WebRTC rooms. The game keeps its own fixed-step simulation. */
 (()=>{
 'use strict';
-const q=new URLSearchParams(location.search),ROOM_PROTOCOL='ready-laps-spectator-1';
+const q=new URLSearchParams(location.search),ROOM_PROTOCOL='ready-laps-spectator-radio-2';
 if(window.JoltDev?.enabled!==false&&[...q.keys()].some(k=>k.endsWith('-test')||k.endsWith('-audit')||k==='stability-audit'))return;
 const routes=[['track','Горное кольцо · 2,1 км'],['desert','Пустыня · рейд 30 км'],['highway','Шоссе · свободная езда'],['yard','Полигон · свободная езда']];
 const cars=[['buggy','Раллийный багги'],['ferrari','Ferrari 458']];
@@ -63,7 +63,7 @@ const showAudio=(paused)=>{window.JoltAudio?.setPaused(paused);window.JoltRadio?
 function clearPrepare(){clearInterval(prepareTimer);prepareTimer=0}
 function restoreSettings(){for(const [node,parent,next] of mounted.splice(0))if(parent)parent.insertBefore(node,next?.parentNode===parent?next:null)}
 function mountSetting(id,target){const node=document.getElementById(id);if(!node)return;mounted.push([node,node.parentNode,node.nextSibling]);target.append(node);}
-function resetRound(){clearPrepare();window.JoltRoute?.cancel?.();window.JoltWorldEvents?.reset();window.JoltRemoteCars?.reset();active=false;phase='idle';round='';ready.clear();rosterReady.clear();departed.clear();hostReady=false;remotes.clear();seqs.clear();standings=[];finishShown=false;resetSpectator();localReady=false;window.JoltRace?.stop();}
+function resetRound(){clearPrepare();window.JoltRadio?.setRoomRound?.(null);window.JoltRoute?.cancel?.();window.JoltWorldEvents?.reset();window.JoltRemoteCars?.reset();active=false;phase='idle';round='';ready.clear();rosterReady.clear();departed.clear();hostReady=false;remotes.clear();seqs.clear();standings=[];finishShown=false;resetSpectator();localReady=false;window.JoltRace?.stop();}
 const setSettings=()=>{settingsReturn=screen;setScreen('settings')};
 const canStart=()=>!launching&&!busy&&(mode==='solo'||isHost()&&peersCompatible()&&(!window.JoltSignal?.state().room||(window.JoltSignal.activeMembers?.()||window.JoltSignal.state().room.members).length-1===status().connectedCount));
 function prepareStatus(){
@@ -170,7 +170,7 @@ function displayRows(box){
 function formatTime(v){const t=Math.max(0,Number(v)||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+'.'+Math.floor((t%1)*10)}
 function render(){
  restoreSettings();root.replaceChildren();let wrap=el('div',undefined,'shell');root.append(wrap);
- let brand=el('div',undefined,'brand');brand.append(el('span','DESERT ROSE · DRIVE LAB'),el('small','RACING / 0.91'));wrap.append(brand);
+ let brand=el('div',undefined,'brand');brand.append(el('span','DESERT ROSE · DRIVE LAB'),el('small','RACING / 0.92'));wrap.append(brand);
  if(screen==='home'){
    wrap.append(el('h1','Выбери режим'),el('p','Свободная дорога. Твоя машина. Твои правила.'));
    const choices=el('div',undefined,'choices');
@@ -228,7 +228,7 @@ function render(){
 function launch(cfg,id,players=[]){
  clearPrepare();window.JoltWorldEvents?.reset(id,mode==='online'?(isHost()?'host':'guest'):'none',data=>phase==='running'&&net()?.broadcast(data));
  window.JoltRemoteCars?.reset();slots=Array.isArray(players)?[...new Set(players.filter(x=>typeof x==='string'&&x!=='host'))].slice(0,4):[];departed.clear();rosterReady.clear();hostReady=false;
- config=clean(cfg);save();round=id;phase='prepare';localReady=false;raceRequested=false;ready.clear();remotes.clear();seqs.clear();localProgress=0;localFinish=null;netSeq=0;lastSentAt=0;finishShown=false;resetSpectator();standings=[];active=true;notice='Подготавливаем карту…';prepareSince=performance.now();setScreen('prepare');prepareTimer=setInterval(prepareStatus,1000);
+ config=clean(cfg);save();round=id;phase='prepare';window.JoltRadio?.setRoomRound?.(mode==='online'?id:null,isHost()?'host':'guest',data=>net()?.broadcast(data));localReady=false;raceRequested=false;ready.clear();remotes.clear();seqs.clear();localProgress=0;localFinish=null;netSeq=0;lastSentAt=0;finishShown=false;resetSpectator();standings=[];active=true;notice='Подготавливаем карту…';prepareSince=performance.now();setScreen('prepare');prepareTimer=setInterval(prepareStatus,1000);
  window.JoltRace.stop();window.JoltRace.setOptions?.({bots:isRace()&&!(mode==='online'&&isGuest())?config.bots:0,difficulty:config.difficulty,laps:config.route==='track'?config.laps:1});
  if(window.JoltNative.enabled()!==(config.physics==='jolt'))document.querySelector('#jolt-native-mode')?.click();
  if(window.JoltVehicleSelect.current()!==config.car)window.JoltVehicleSelect.request(config.car);
@@ -260,7 +260,7 @@ async function openNextLobby(reason=''){
  finally{if(generation===actionEpoch){launching=false;render()}}
 }
 function restart(){if(launching||busy)return;if(mode==='online'){if(isHost())return hostLaunch();else setStatus('Новый заезд запустит организатор')}else return launch(config,'solo-'+Date.now())}
-function begin(){if(phase!=='prepare')return;clearPrepare();phase='running';setScreen('play')}
+function begin(){if(phase!=='prepare')return;clearPrepare();phase='running';setScreen('play');window.JoltRadio?.startRoomRound?.()}
 function startPrepared(){if(phase!=='prepare'||!allLoaded())return;net().broadcast({type:'go',round});begin()}
 function tryGo(){if(mode==='online'&&isHost()&&phase==='prepare')syncPrepare()}
 function afterRoute(route){
@@ -275,6 +275,7 @@ function routeFailed(message){
  resetRound();notice=msg;setScreen('room');
 }
 function netMessage(data,author){if(!data||typeof data!=='object')return;
+ if(data.type==='radio-sync'){if(mode==='online'&&active&&data.round===round&&author==='host'&&isGuest())window.JoltRadio?.receiveRoomState?.(data,author);return;}
  if(data.type==='world-event'){if(mode==='online'&&phase==='running')window.JoltWorldEvents?.receive(data,author);return;}
  if(data.type==='lobby'&&author==='host'&&isGuest()){resetRound();notice=typeof data.reason==='string'&&data.reason?data.reason.slice(0,200):'Организатор вернулся в лобби';setScreen('room');return;}
  if(data.type==='compat'&&isHost()&&connected().includes(author)){peerVersions.set(author,typeof data.protocol==='string'?data.protocol.slice(0,60):'');if(screen==='room'&&!busy)render();return}
