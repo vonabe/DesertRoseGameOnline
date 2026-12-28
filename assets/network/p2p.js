@@ -26,10 +26,10 @@
  function supported(){if(typeof RTCPeerConnection==='undefined')throw new Error('WebRTC не поддерживается этим браузером');}
  function makeId(){const bytes=new Uint8Array(12);crypto.getRandomValues(bytes);return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');}
  const validId=id=>typeof id==='string'&&/^[a-f0-9]{24}$/.test(id);
- function encode(type,id,description){
+ function encode(type,id,description,shareTurn=true){
    if(description?.type!==type||typeof description.sdp!=='string')throw new Error('Не удалось собрать WebRTC-описание');
    if(!/^a=candidate:/m.test(description.sdp))throw new Error('Браузер не предоставил ни одного сетевого кандидата ICE. Попробуй обычный Chrome/Firefox; возможно, потребуется TURN.');
-   const data=JSON.stringify({v:VERSION,t:type,id,sdp:description.sdp,...(type==='offer'&&turn?{turn}:{})});
+   const data=JSON.stringify({v:VERSION,t:type,id,sdp:description.sdp,...(type==='offer'&&turn&&shareTurn?{turn}:{})});
    return PREFIX+btoa(data).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
  }
  function decode(token,type){try{
@@ -105,15 +105,15 @@
    return p;
  }
  function verifyCurrent(id,p,seq){if(sequence!==seq||peers.get(id)!==p)throw new Error('Комната уже закрыта');}
- async function createOffer(){
+ async function createOffer(options={}){
    supported();if(role!=='host')throw new Error('Сначала создайте комнату');
    if(peers.size>=MAX_GUESTS)throw new Error('В комнате уже максимум игроков/приглашений');
    const id=makeId(),seq=sequence;let p;
-   try{p=peer(id,true);report('Создание приглашения…');await p.pc.setLocalDescription(await p.pc.createOffer());await gather(p.pc);verifyCurrent(id,p,seq);const token=encode('offer',id,p.pc.localDescription);report('Приглашение готово. Отправьте его участнику и вставьте ответ.');return token;}
+   try{p=peer(id,true);report('Создание приглашения…');await p.pc.setLocalDescription(await p.pc.createOffer());await gather(p.pc);verifyCurrent(id,p,seq);const token=encode('offer',id,p.pc.localDescription,options.shareTurn!==false);report('Приглашение готово. Отправьте его участнику и вставьте ответ.');return token;}
    catch(e){if(p)drop(id,p,'Приглашение не создано');throw e;}
  }
- async function acceptOffer(token){
-   supported();const offer=decode(token,'offer');close();role='guest';localId=offer.id;turn=offer.turn||null;const seq=sequence;let p;
+ async function acceptOffer(token,ownTurn=null){
+   supported();const offer=decode(token,'offer');close();role='guest';localId=offer.id;turn=ownTurn?cleanTurn(ownTurn):(offer.turn||null);const seq=sequence;let p;
    try{p=peer('host',false);report('Подготовка ответа…');await p.pc.setRemoteDescription({type:'offer',sdp:offer.sdp});await p.pc.setLocalDescription(await p.pc.createAnswer());await gather(p.pc);verifyCurrent('host',p,seq);const answer=encode('answer',offer.id,p.pc.localDescription);report('Ответ готов. Отправьте его организатору комнаты.');return answer;}
    catch(e){if(p)drop('host',p,'Не удалось подготовить ответ');if(seq===sequence)close();throw e;}
  }
@@ -123,5 +123,5 @@
    if(!p||p.pc.signalingState!=='have-local-offer')throw new Error('Приглашение не найдено или уже использовано');
    report('Установка прямого соединения…');await p.pc.setRemoteDescription({type:'answer',sdp:answer.sdp});return status();
  }
- window.JoltNet={host,configureTurn,createOffer,acceptOffer,acceptAnswer,on,broadcast:data=>outgoing('message',data),sendState:data=>outgoing('state',data),close,status};
+ window.JoltNet={host,configureTurn,disconnect(id){if(role==='host'&&peers.has(id))drop(id,peers.get(id),'Игрок вышел');},createOffer,acceptOffer,acceptAnswer,on,broadcast:data=>outgoing('message',data),sendState:data=>outgoing('state',data),close,status};
 })();
