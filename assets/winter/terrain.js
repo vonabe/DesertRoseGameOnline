@@ -146,12 +146,13 @@
  // Same heading-up handedness as Desert Raid. Physical +X is screen-left
  // when the vehicle points toward +Z in the actual chase camera.
  function navProject(x,z,yaw,xx,zz){const sin=Math.sin(yaw),cos=Math.cos(yaw),k=.30;return [190+(-(xx-x)*cos+(zz-z)*sin)*k,205-((xx-x)*sin+(zz-z)*cos)*k]}
- let nav=null,navTime=0;
+ let nav=null,returnButton=null,navTime=0;
  function renderNav(x,z,yaw,rivals=[],watched=false){
    const play=api.active&&(!root.JoltLobby||['play','spectate'].includes(root.JoltLobby.screen?.()));
-   if(!play){if(nav)nav.style.display='none';return}if(typeof document==='undefined')return;
+   if(!play){if(nav)nav.style.display='none';if(returnButton)returnButton.style.display='none';return}if(typeof document==='undefined')return;
    if(!nav){nav=document.createElement('canvas');nav.width=380;nav.height=288;nav.style='position:fixed;right:13px;top:151px;width:min(210px,31vw);height:auto;aspect-ratio:380/288;border-radius:10px;border:1px solid #aac3dd80;background:#152739e8;z-index:5;pointer-events:none';document.body.append(nav)}
-   nav.style.display='block';const now=performance.now();if(now-navTime<100)return;navTime=now;const g=nav.getContext('2d');if(!g)return;
+   if(!returnButton){returnButton=document.createElement('button');returnButton.id='winter-manual-return';returnButton.type='button';returnButton.textContent='Вернуться на маршрут · R';returnButton.style='position:fixed;right:13px;top:315px;max-width:min(210px,31vw);z-index:7;border:1px solid #a2c2d98c;border-radius:8px;color:#e5f4ff;background:#172b3cde;padding:8px 11px;font:600 12px system-ui;cursor:pointer';returnButton.onclick=()=>{root.JoltRoute?.requestRestore?.();returnButton.blur();document.querySelector('#canvas')?.focus();};document.body.append(returnButton);}
+   returnButton.style.display=watched?'none':'block';nav.style.display='block';const now=performance.now();if(now-navTime<100)return;navTime=now;const g=nav.getContext('2d');if(!g)return;
    g.clearRect(0,0,380,288);g.fillStyle='#192e44';g.fillRect(0,0,380,288);
    const project=(xx,zz)=>navProject(x,z,yaw,xx,zz);
    if(Math.hypot(x-lake.x,z-lake.z)<2700){g.fillStyle='#426b89';g.beginPath();for(let i=0;i<=64;i++){const a=i*Math.PI/32,p=project(lake.x+Math.cos(a)*lake.rx,lake.z+Math.sin(a)*lake.rz);if(i===0)g.moveTo(...p);else g.lineTo(...p)}g.closePath();g.fill()}
@@ -161,7 +162,7 @@
    g.fillStyle='white';g.beginPath();g.moveTo(190,193);g.lineTo(181,215);g.lineTo(199,215);g.closePath();g.fill();g.font='600 22px system-ui';g.fillStyle='#c9e8ff';const progress=root.JoltRace?.progressInfo?.();g.fillText(progress?'КП '+progress.checkpoint+'/'+progress.total:'МОРОЗНАЯ ДОЛИНА',14,30);g.textAlign='right';g.fillText(surface(x,z)==='ice'?'ЛЁД':'СНЕГ',366,30);g.textAlign='left';
    const c=root.JoltRace?.context?.();if(c){const fraction=clamp(c.progress/(N*Math.max(1,c.laps||1)),0,1);g.fillStyle='#263e53';g.fillRect(14,266,352,8);g.fillStyle='#a5d9fa';g.fillRect(14,266,352*fraction,8);}
  }
- const friction={snow:.63,packed:.85,ice:.105};
+ const friction={snow:.60,packed:.78,ice:.085};
  function grip(x,z){return surface(x,z)==='ice'?friction.ice:mix(friction.snow,friction.packed,roadPacking(x,z));}
  function attachFriction(jolt,vehicle){const cb=new jolt.VehicleConstraintCallbacksJS();cb.OnPreStepCallback=()=>{};cb.OnPostCollideCallback=()=>{};cb.OnPostStepCallback=()=>{};cb.GetCombinedFriction=(wheelIndex,direction,tire,bodyRef)=>{
    const body=typeof bodyRef==='number'?jolt.wrapPointer(bodyRef,jolt.Body):bodyRef;let f=body.GetFriction();

@@ -37,18 +37,21 @@
    const cursor=state.trackCursor,prev=state.trackPrev;state.trackPrev={x:p.x,y:p.y,z:p.z};
    if(passed>=total){state.progress=N*totalLaps(c);return true;}
    const next=gateAt(passed),last=passed?gateAt(passed-1):Math.min(0,cursor),idx=indexAt(startIndex+next),point=pts[idx],dir=path.heading(idx);
-   if(prev&&c.countdown<=0&&Math.hypot(p.x-prev.x,p.y-prev.y,p.z-prev.z)<=20&&Math.abs(cursor-next)<=6){
+   if(prev&&c.countdown<=0&&Math.hypot(p.x-prev.x,p.y-prev.y,p.z-prev.z)<=20&&(c.winter&&state===c||Math.abs(cursor-next)<=6)){
      const from=(prev.x-point[0])*dir[0]+(prev.z-point[1])*dir[1],to=(p.x-point[0])*dir[0]+(p.z-point[1])*dir[1];
      if(from<-.00001&&to>=-.00001&&to>from){
        const t=clamp(-from/(to-from),0,1),x=prev.x+(p.x-prev.x)*t,z=prev.z+(p.z-prev.z)*t,y=prev.y+(p.y-prev.y)*t;
        const side=-(x-point[0])*dir[1]+(z-point[1])*dir[0],ground=path.height(x,z);
-       if(Math.abs(side)<=(c.winter?14.5:8.7)&&y>=ground-.1&&y<=ground+8){state.checkpointsPassed=passed+1;state.trackMiss=0;}
+       if(Math.abs(side)<=(c.winter?14.5:8.7)&&y>=ground-.1&&y<=ground+8){state.checkpointsPassed=passed+1;state.trackMiss=0;if(c.winter&&state===c){state.trackCursor=next;state.index=idx;}}
      }
    }
    const done=state.checkpointsPassed>=total,newPassed=state.checkpointsPassed||0,newLast=newPassed?gateAt(newPassed-1):last,newNext=done?N*totalLaps(c):gateAt(newPassed);
-   state.progress=done?N*totalLaps(c):clamp(cursor,newLast,newNext-1);
+   state.progress=done?N*totalLaps(c):clamp(state.trackCursor,newLast,newNext-1);
    state.trackOff=p.off>(c.winter?65:18)?state.trackOff+dt:0;state.trackMiss=cursor>newNext+5&&!done?state.trackMiss+dt:0;
-   if((state.trackOff>.40||state.trackMiss>.5||p.y<path.height(p.x,p.z)-4)&&!done&&c.countdown<=0)state.restoreNeeded=true;
+   // Human drivers may explore the entire winter map. Missing a gate does not
+   // advance progress or force a reset; bots and mountain racing keep recovery.
+   if(c.winter&&state===c)state.restoreNeeded=false;
+   else if((state.trackOff>.40||state.trackMiss>.5||p.y<path.height(p.x,p.z)-4)&&!done&&c.countdown<=0)state.restoreNeeded=true;
    return done;
  }
  function trackHud(c){
@@ -141,7 +144,10 @@
    else{
      for(let j=-5;j<=12;j++){const k=indexAt(state.index+j),a=pts[k],v=(x-a[0])**2+(z-a[1])**2;if(v<best){best=v;delta=j;}}
      if(!ctx?.desert&&!Number.isFinite(state.trackCursor))trackResetState(state,state.progress||0);
-     if(best<(ctx?.desert||ctx?.winter?4900:225)&&delta!==0){state.index=indexAt(state.index+delta);if(ctx?.desert)state.progress+=delta;else state.trackCursor+=delta;}
+     if(ctx?.winter&&state===ctx&&best>4900){
+       const g=window.JoltWinter.nearestIndex(x,z),d=window.JoltWinter.distance(x,z);delta=((g-state.index+N*2+Math.floor(N/2))%N)-Math.floor(N/2);
+       if(d<600){state.index=g;state.trackCursor+=delta;}best=d*d;
+     }else if(best<(ctx?.desert||ctx?.winter?4900:225)&&delta!==0){state.index=indexAt(state.index+delta);if(ctx?.desert)state.progress+=delta;else state.trackCursor+=delta;}
    }
    return{x,z,y:pos.GetY(),off:Math.sqrt(best)};
  }

@@ -1,0 +1,2 @@
+Snow 01, Poly Haven, CC0 1.0: https://polyhaven.com/a/snow_01
+2K Diffuse and Normal GL, packed as RGB luminance/normal XY alongside ambientCG Ice002.

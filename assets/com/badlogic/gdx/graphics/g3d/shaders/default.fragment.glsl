@@ -188,7 +188,7 @@ float playerHeadlights(highp vec3 p,highp vec3 n,highp vec4 car,highp vec4 forwa
  return lampSpot(p,n,u_headOriginA.xyz,u_headForward.xyz)*headVisibility(p+n*.035,u_headOriginA.xyz,0.)+lampSpot(p,n,u_headOriginB.xyz,u_headForward.xyz)*headVisibility(p+n*.035,u_headOriginB.xyz,1.);
 }
 uniform sampler2D u_depthMap,u_farDepthMap,u_bakedMap;
-uniform highp vec4 u_bakedInfo,u_iceInfo;
+uniform highp vec4 u_bakedInfo,u_iceInfo,u_snowCoat;
 uniform highp vec4 u_depthCenter,u_depthRight,u_depthUp,u_depthSun;
 uniform highp vec4 u_farDepthCenter,u_farDepthRight,u_farDepthUp,u_farDepthSun;
 highp float unpackDepth(vec4 a){return dot(a,vec4(1.,1./255.,1./65025.,1./16581375.));}
@@ -304,6 +304,18 @@ void main() {
         vec3 frostColor=mix(vec3(.57,.65,.71),vec3(.85,.89,.92),macro);
         vec3 pressed=mix(dark,frostColor,clamp(.29+.48*powder+.26*shoulder-.47*tyre,0.,1.));
         diffuse.rgb=mix(clean,pressed,packedSnow);
+        // Photo-scanned 2K snow tile with tangent normal microstructure. Very
+        // close to the vehicle use the real material; distant surfaces retain
+        // the cheap world-space macro shader. Both tiles share a 4K atlas.
+        if(u_iceInfo.w>.5&&v_sceneDepth<120.){
+          highp vec2 uv=fract(p*.36);uv=vec2(.5+(.001+uv.x*.998)*.5,.001+uv.y*.998);
+          vec3 texSnow=texture2D(u_bakedMap,uv).rgb;
+          float detailFade=1.-smoothstep(20.,120.,v_sceneDepth);
+          diffuse.rgb*=mix(1.,.75+.43*texSnow.r,detailFade*(.80+.20*packedSnow));
+          vec2 bump=(texSnow.gb*2.-1.)*.48*detailFade;
+          normal=normalize(normal+vec3(bump.x,0.,bump.y));
+          diffuse.rgb*=mix(1.,.82+.24*max(0.,dot(normal,normalize(vec3(-.75,.42,-.66)))),detailFade);
+        }
       }else if(winterIce>.5){
         highp vec2 lake=(p-vec2(-5850.,1350.))/vec2(1050.,1600.);
         float edge=smoothstep(.83,1.005,length(lake));
@@ -320,7 +332,7 @@ void main() {
         float frost=smoothstep(.60,.81,groundNoise(p*.22)*.65+groundNoise(p*.045)*.35);
         float scuffed=routeMask*(1.-smoothstep(5.,10.,abs(roadside)))*(.23+.30*frost);
         if(u_iceInfo.w>.5){
-          vec3 surface=texture2D(u_bakedMap,p*.095).rgb;
+          highp vec2 uv=fract(p*.095);uv=vec2((.001+uv.x*.998)*.5,.001+uv.y*.998);vec3 surface=texture2D(u_bakedMap,uv).rgb;
           float detailFade=1.-smoothstep(80.,400.,v_sceneDepth);
           vec3 crystalline=mix(vec3(.13,.25,.35),vec3(.80,.91,.96),smoothstep(.03,.91,surface.r));
           blue=mix(blue,crystalline,.82*detailFade);
@@ -394,6 +406,21 @@ void main() {
       float seam=1.0-smoothstep(.012,.035,abs(fract(along*.2+.5)-.5));
       diffuse.rgb*=.86+.22*groundNoise(vec2(along,v_sceneWorld.y)*4.0)-seam*.17;
     }
+  #endif
+  #ifdef normalFlag
+  if(u_iceInfo.w>.5&&winterSnow<.5&&winterIce<.5){
+    float coat=0.;
+    for(int i=0;i<4;i++){highp vec4 car=i==0?u_desertCar0:i==1?u_desertCar1:i==2?u_desertCar2:u_desertCar3;
+      float amount=i==0?u_snowCoat.x:i==1?u_snowCoat.y:i==2?u_snowCoat.z:u_snowCoat.w;
+      highp vec3 l=carLocal(v_sceneWorld,car);
+      if(amount>.01&&abs(l.x)<1.32&&abs(l.z)<2.35&&l.y>-.58&&l.y<1.58){
+        float patch=groundNoise(l.xz*4.8+vec2(l.y*2.7,l.y*4.1))*.58+groundNoise(l.xz*18.0+vec2(l.y*7.3,l.y*11.))*.42;
+        float top=smoothstep(.22,.80,v_normal.y),lower=(1.-smoothstep(-.36,.40,l.y))*.73;
+        coat=max(coat,amount*max(top*.67,lower)*smoothstep(.26,.72,patch));
+      }
+    }
+    diffuse.rgb=mix(diffuse.rgb,vec3(.85,.91,.96),coat);
+  }
   #endif
 	#if defined(emissiveTextureFlag) && defined(emissiveColorFlag)
 		vec4 emissive = texture2D(u_emissiveTexture, v_emissiveUV) * u_emissiveColor;

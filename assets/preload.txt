@@ -189,5 +189,6 @@ i:b:/winter/decor-willow-far.g3dj:30398:1
 i:b:/winter/decor-willow-near.g3dj:116926:1
 i:b:/winter/decor-dry-grass-far.g3dj:17558:1
 i:b:/winter/decor-dry-grass-near.g3dj:68988:1
-i:b:/winter/ice-surface.jpg:2306229:1
 i:b:/winter/baked-tree-shadows.png:1291080:1
+i:b:/fx/ice-chip.png:2702:1
+i:b:/winter/surface-detail-atlas.jpg:7190122:1
