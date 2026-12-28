@@ -159,7 +159,7 @@
      const ice=c.winter&&window.JoltWinter.surface(...pts[idx])==='ice',corner=Math.min(cornerLimit(idx,ice?g*.32:g),ice?(c.difficulty==='easy'?76:c.difficulty==='pro'?110:95):top),approach=Math.sqrt((corner/3.6)**2+2*(ice?brake*.48:brake)*Math.max(0,d-speed/3.6*.24))*3.6;
      cap=Math.min(cap,approach);
    }
-   return Math.max(45,cap);
+   return Math.max(c.winter?26:45,cap);
  }
  function control(c,a,dt){
    if(a.finish!==null&&c.desert){a.gas=0;a.brake=1;a.controller.SetDriverInput(0,0,1,0);return;}
@@ -182,10 +182,10 @@
    }
    // Lane offset eases towards the center in tight corners, giving room to pass.
    const near=a.index,t0=path.heading(near),t1=path.heading(indexAt(near+5)),bend=Math.abs(angle(Math.atan2(t1[0],t1[1])-Math.atan2(t0[0],t0[1])));
-   const look=Math.round(clamp(2+speed/34,3,8)),target=path.offset(indexAt(near+look),a.passLane*Math.max(.35,1-bend),0);
+   const look=Math.round(clamp(2+speed/34,c.winter&&bend>.48?2:3,c.winter&&bend>.48?4:8)),target=path.offset(indexAt(near+look),a.passLane*Math.max(.35,1-bend),0);
    const f=a.body.GetRotation().MulVec3(c.forward),bearing=Math.atan2(target[0]-p.x,target[2]-p.z),current=Math.atan2(f.GetX(),f.GetZ()),err=angle(bearing-current);
    const desired=clamp(-err*1.75,-.78,.78);a.steer+=clamp(desired-a.steer,-.24,.24);a.targetYaw=clamp(err*2.7,-1.05,1.05);
-   let targetSpeed=Math.max(42,plannedSpeed(c,a,near,speed)-Math.abs(err)*43-Math.max(0,p.off-(c.desert?12:c.winter?5:3))*(c.desert?2:c.winter?5:10));
+   let targetSpeed=Math.max(c.winter?25:42,plannedSpeed(c,a,near,speed)-Math.abs(err)*43-Math.max(0,p.off-(c.desert?12:c.winter?5:3))*(c.desert?2:c.winter?5:10));
    if(a.finish!==null&&!c.desert)targetSpeed=Math.min(targetSpeed,65);
    // Brake before the next car if it occupies the same lane and is genuinely close.
    const ahead=[c.player,...c.cars.filter(r=>r!==a).map(r=>r.body)];let desiredLane=a.lane;

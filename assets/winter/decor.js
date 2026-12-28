@@ -7,7 +7,9 @@ const species=[
  {name:'spruce-wide',near:'winter/decor-fir-a-near.g3dj',far:'winter/decor-fir-a-far.g3dj',nearDistance:48,maxDistance:470},
  {name:'spruce-narrow',near:'winter/decor-fir-b-near.g3dj',far:'winter/decor-fir-b-far.g3dj',nearDistance:48,maxDistance:470},
  {name:'holiday-spruce',near:'winter/decor-holiday-near.g3dj',far:'winter/decor-holiday-far.g3dj',nearDistance:82,maxDistance:350},
- {name:'gift-cluster',near:'winter/decor-gifts-near.g3dj',far:'winter/decor-gifts-far.g3dj',nearDistance:65,maxDistance:150}
+ {name:'gift-cluster',near:'winter/decor-gifts-near.g3dj',far:'winter/decor-gifts-far.g3dj',nearDistance:65,maxDistance:150},
+ {name:'snow-willow',near:'winter/decor-willow-near.g3dj',far:'winter/decor-willow-far.g3dj',nearDistance:38,maxDistance:180},
+ {name:'dry-grass',near:'winter/decor-dry-grass-near.g3dj',far:'winter/decor-dry-grass-far.g3dj',nearDistance:30,maxDistance:125}
 ];
 const TAU=Math.PI*2;
 const rand=(x,z,s=0)=>{
@@ -100,6 +102,17 @@ function build(terrain){
     if(allowed(nx,nz,17,.63))accept(1,nx,nz,.40+rand(a,b,15)*.38,rand(a,b,16)*TAU,4);
    }
   }
+ }
+ // Mixed shrubs break up the monochrome snowfields, in loose irregular
+ // groups on the shoulders. No extra physics bodies or shrubs on road/ice.
+ for(let i=0;i<n;i+=5){const p=points[i],dir=normalAt(i);
+   for(let side of [-1,1]){if(rand(i,side,61)<.40)continue;
+     const center=14+rand(i,side,62)*43,amount=1+Math.floor(rand(i,side,63)*3);
+     for(let j=0;j<amount;j++){const d=center+rand(i,j+side*7,64)*9,along=(rand(i,j+side*7,65)-.5)*15,
+       x=p[0]+dir[0]*along-dir[1]*side*d,z=p[1]+dir[1]*along+dir[0]*side*d,sp=rand(i,j+side*7,66)>.43?4:5;
+       if(allowed(x,z,13,.56))accept(sp,x,z,.65+rand(i,j+side*7,67)*.88,rand(i,j+side*7,68)*TAU,2);
+     }
+   }
  }
  return{species,instances,trunks};
 }

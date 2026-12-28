@@ -2,7 +2,7 @@
    Shadow meshes are welded from the actual car/rock meshes, not ellipses.
    Static terrain and rock triangles are cached; only near objects are rendered. */
 (()=>{
- const NEAR_RANGE=48,FAR_RANGE=225,unit=7,farUnit=6; let SIZE=2048;let bakedTexture=null,bakedImage=null,bakedReady=false;const bakedUnit=5,headUnit=4;let headMap=null,headState=null,headTerrain=null,headTerrainCenter=[Infinity,Infinity],headRockBins=[],headVegBins=new Map();
+ const NEAR_RANGE=48,FAR_RANGE=225,unit=7,farUnit=6; let SIZE=2048;let bakedTexture=null,bakedImage=null,bakedReady=false;const bakedUnit=5,headUnit=4;let winterNear=null,winterFar=null,winterTreeBins=null,createShadowMap=null;let headMap=null,headState=null,headTerrain=null,headTerrainCenter=[Infinity,Infinity],headRockBins=[],headVegBins=new Map();
  let gl=null,fbo=null,color=null,depth=null,program=null,vao=null,vaoExt=null,loc=null,buffers={},rockBins=[],terrain=null,lastTerrain=[Infinity,Infinity],state=null,failed=false,ready=false,frame=0,lastX=Infinity,lastZ=Infinity,nearMap=null,farMap=null,farState=null;
  const identity=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
  const norm=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)};
@@ -34,7 +34,7 @@
       if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Shadow framebuffer incomplete');
       return {color,depth,fbo,size};}
     const max=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));SIZE=max>=4096?4096:max>=3072?3072:Math.min(2048,max);
-    nearMap=createMap(SIZE);farMap=createMap(Math.min(3072,max));headMap=createMap(Math.min(2048,max));
+    createShadowMap=createMap;
     bakedImage=new Image();bakedImage.src='assets/desert/baked-shadows.png?v=60';
     for(const [k,m] of Object.entries(window.JoltShadowMeshes))buffers[k]=make(m.v,m.i);
     const bins=new Map();
@@ -57,16 +57,36 @@
    for(const axis of [r,u]){const k=Math.round(dot(center,axis)/cell)*cell-dot(center,axis);for(let i=0;i<3;i++)center[i]+=axis[i]*k;}
    return{center,right:r.map(v=>v/range),up:u.map(v=>v/range),light:direction.map(v=>v/depth),size:map.size,range};
  }
- function render(x,y,z,sun,cars){
+ function winterTrees(){
+   if(winterTreeBins)return winterTreeBins;winterTreeBins=new Map();
+   for(const [i,spec] of (window.JoltWinterShadowData||[]).entries())buffers["winter"+i]=spec.map(part=>{const b=make(part.v,part.i);if(part.mask){b.uv=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b.uv);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(part.uv),gl.STATIC_DRAW);b.image=new Image();b.image.src="assets/winter/decor-needles.png";}return b});
+   for(const e of window.JoltWinter.decor().instances){if(e[0]>=3)continue;const key=Math.floor(e[1]/64)+":"+Math.floor(e[3]/64);let a=winterTreeBins.get(key);if(!a)winterTreeBins.set(key,a={x:Math.floor(e[1]/64)*64+32,z:Math.floor(e[3]/64)*64+32,items:[]});a.items.push(e);}
+   return winterTreeBins;
+ }
+ function ensureMaps(winter){
+   if(winter?winterNear:nearMap)return;
+   const old={fb:gl.getParameter(gl.FRAMEBUFFER_BINDING),tex:gl.getParameter(gl.TEXTURE_BINDING_2D),rb:gl.getParameter(gl.RENDERBUFFER_BINDING)};
+   try{if(winter){winterNear=createShadowMap(Math.min(2048,SIZE));winterFar=createShadowMap(Math.min(1024,SIZE));}else{nearMap=createShadowMap(SIZE);farMap=createShadowMap(Math.min(3072,SIZE));headMap=createShadowMap(Math.min(2048,SIZE));}}
+   finally{gl.bindTexture(gl.TEXTURE_2D,old.tex);gl.bindRenderbuffer(gl.RENDERBUFFER,old.rb);gl.bindFramebuffer(gl.FRAMEBUFFER,old.fb);}
+ }
+ function render(x,y,z,sun,cars,winter=false){
    if(!init())return false;
-   const near=projection(x,y,z,sun,nearMap,NEAR_RANGE,190);
+   try{ensureMaps(winter)}catch(e){console.error("Shadow map allocation",e);return false;}if(state&&state.winter!==winter)farState=null;
+   const selectedNear=winter?winterNear:nearMap,selectedFar=winter?winterFar:farMap;
+   const near=projection(x,y,z,sun,selectedNear,winter?35:NEAR_RANGE,190);
    const old={fb:gl.getParameter(gl.FRAMEBUFFER_BINDING),vp:gl.getParameter(gl.VIEWPORT),pr:gl.getParameter(gl.CURRENT_PROGRAM),ab:gl.getParameter(gl.ARRAY_BUFFER_BINDING),eb:gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING),va:gl.createVertexArray?gl.getParameter(gl.VERTEX_ARRAY_BINDING):gl.getParameter(vaoExt.VERTEX_ARRAY_BINDING_OES),dep:gl.isEnabled(gl.DEPTH_TEST),blend:gl.isEnabled(gl.BLEND),cull:gl.isEnabled(gl.CULL_FACE),scissor:gl.isEnabled(gl.SCISSOR_TEST),dm:gl.getParameter(gl.DEPTH_WRITEMASK),df:gl.getParameter(gl.DEPTH_FUNC),clear:gl.getParameter(gl.COLOR_CLEAR_VALUE),mask:gl.getParameter(gl.COLOR_WRITEMASK)};
    const bindVA=v=>gl.bindVertexArray?gl.bindVertexArray(v):vaoExt.bindVertexArrayOES(v),flag=(k,on)=>on?gl.enable(k):gl.disable(k);
    let carCount=0,rockCount=0;
    function pass(map,proj,includeCars){bindVA(vao);gl.bindFramebuffer(gl.FRAMEBUFFER,map.fbo);gl.viewport(0,0,map.size,map.size);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.disable(gl.SCISSOR_TEST);gl.depthMask(true);gl.depthFunc(gl.LESS);gl.colorMask(true,true,true,true);gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);
     gl.uniform1f(loc.spot,0);gl.uniform3fv(loc.center,proj.center);gl.uniform3fv(loc.right,proj.right);gl.uniform3fv(loc.up,proj.up);gl.uniform3fv(loc.sun,proj.light);
     let count=0;
-    {rockCount=0;for(const c of cars){const m=c.body;if(Math.hypot(m[12]-x,m[14]-z)>(map===nearMap?125:400))continue;const prefix=window.JoltVehicleSelect.current()==='buggy'?'buggy-':'';draw(buffers[prefix+'body'],m);for(let i=0;i<4;i++)if(c.wheels[i]){let mat=c.wheels[i];if(prefix&&c!==cars[0]){mat=new Float32Array(mat);const s=window.JoltVehicleSelect.scale(i);for(let j=0;j<12;j++)mat[j]*=s;}draw(buffers[prefix+['fl','fr','rl','rr'][i]],mat);}carCount++;}}
+    {rockCount=0;for(const c of cars){const m=c.body;if(Math.hypot(m[12]-x,m[14]-z)>(map===selectedNear?125:400))continue;const prefix=window.JoltVehicleSelect.current()==='buggy'?'buggy-':'';draw(buffers[prefix+'body'],m);for(let i=0;i<4;i++)if(c.wheels[i]){let mat=c.wheels[i];if(prefix&&c!==cars[0]){mat=new Float32Array(mat);const s=window.JoltVehicleSelect.scale(i);for(let j=0;j<12;j++)mat[j]*=s;}draw(buffers[prefix+['fl','fr','rl','rr'][i]],mat);}carCount++;}}
+    if(winter){const limit=map===selectedNear?60:145,list=[];
+      for(const b of winterTrees().values())if(Math.hypot(b.x-x,b.z-z)<limit+50)for(const e of b.items){const d=Math.hypot(e[1]-x,e[3]-z);if(d<limit)list.push({e,d});}
+      list.sort((a,b)=>a.d-b.d);const quality=window.JoltWinterQuality?.level?.()||0,budget=map===selectedNear?[42,28,16][quality]:[72,50,30][quality];
+      for(const {e} of list.slice(0,budget)){const [sp,vx,vy,vz,scale,yaw]=e,mat=rockTransform(vx,vy,vz,scale,yaw);for(const mesh of buffers["winter"+sp]||[])draw(mesh,mat);count++;}
+      rockCount+=count;
+    }
     return count;
    }
    function headPass(){
@@ -92,14 +112,14 @@
     return {origins,right,up,dir,size,blockers};
    }
    try{
-    if(!bakedReady&&bakedImage?.complete&&bakedImage.naturalWidth){gl.activeTexture(gl.TEXTURE0+bakedUnit);bakedTexture=uploadImage(bakedImage);bakedReady=true;document.documentElement.dataset.joltBakedShadow="ready";}
-    if(!farState||performance.now()-(farState.time||0)>80||Math.hypot(x-lastX,z-lastZ)>8){farState=projection(x,y,z,sun,farMap,FAR_RANGE,520);farState.time=performance.now();farState.rockCasters=pass(farMap,farState,true);lastX=x;lastZ=z;}
-    carCount=0;pass(nearMap,near,true);headState=headPass();state={...near,unit,far:farState,farUnit,bakedUnit,bakedReady,head:headState,headUnit};if(++frame%5===1)document.documentElement.dataset.joltShadowMap=JSON.stringify({ready:true,mapSize:SIZE,method:'dynamic vehicles + fixed baked world',cars:carCount,rockCasters:rockCount,range:NEAR_RANGE,farRange:FAR_RANGE,farSize:farMap.size,farCasters:farState.rockCasters,bakedReady,headlights:headState?{size:headState.size,blockers:headState.blockers}:null});
+    if(!winter&&!bakedReady&&bakedImage?.complete&&bakedImage.naturalWidth){gl.activeTexture(gl.TEXTURE0+bakedUnit);bakedTexture=uploadImage(bakedImage);bakedReady=true;document.documentElement.dataset.joltBakedShadow="ready";}
+    if(!farState||performance.now()-(farState.time||0)>80||Math.hypot(x-lastX,z-lastZ)>8){farState=projection(x,y,z,sun,selectedFar,winter?125:FAR_RANGE,520);farState.time=performance.now();farState.rockCasters=pass(selectedFar,farState,true);lastX=x;lastZ=z;}
+    carCount=0;pass(selectedNear,near,true);headState=winter?null:headPass();state={...near,unit,far:farState,farUnit,bakedUnit,bakedReady:!winter&&bakedReady,head:headState,headUnit,winter};if(++frame%5===1)document.documentElement.dataset.joltShadowMap=JSON.stringify({ready:true,mapSize:SIZE,method:'dynamic vehicles + fixed baked world',cars:carCount,rockCasters:rockCount,range:NEAR_RANGE,farRange:FAR_RANGE,farSize:farMap.size,farCasters:farState.rockCasters,bakedReady,headlights:headState?{size:headState.size,blockers:headState.blockers}:null});
    }catch(e){console.error('Shadow render',e);failed=true;state=null;return false}
    finally{gl.bindFramebuffer(gl.FRAMEBUFFER,old.fb);gl.viewport(...old.vp);gl.useProgram(old.pr);bindVA(old.va);gl.bindBuffer(gl.ARRAY_BUFFER,old.ab);if(!old.va)gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,old.eb);gl.activeTexture(gl.TEXTURE0);flag(gl.DEPTH_TEST,old.dep);flag(gl.BLEND,old.blend);flag(gl.CULL_FACE,old.cull);flag(gl.SCISSOR_TEST,old.scissor);gl.depthMask(old.dm);gl.depthFunc(old.df);gl.clearColor(...old.clear);gl.colorMask(...old.mask)}
    return true
  }
- function bind(){if(!state||failed)return null;gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,nearMap.color);gl.activeTexture(gl.TEXTURE0+farUnit);gl.bindTexture(gl.TEXTURE_2D,farMap.color);if(bakedReady){gl.activeTexture(gl.TEXTURE0+bakedUnit);gl.bindTexture(gl.TEXTURE_2D,bakedTexture);}if(state.head){gl.activeTexture(gl.TEXTURE0+headUnit);gl.bindTexture(gl.TEXTURE_2D,headMap.color);}gl.activeTexture(gl.TEXTURE0);return state}
+ function bind(){if(!state||failed)return null;gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,(state.winter?winterNear:nearMap).color);gl.activeTexture(gl.TEXTURE0+farUnit);gl.bindTexture(gl.TEXTURE_2D,(state.winter?winterFar:farMap).color);if(state.bakedReady){gl.activeTexture(gl.TEXTURE0+bakedUnit);gl.bindTexture(gl.TEXTURE_2D,bakedTexture);}if(state.head){gl.activeTexture(gl.TEXTURE0+headUnit);gl.bindTexture(gl.TEXTURE_2D,headMap.color);}gl.activeTexture(gl.TEXTURE0);return state}
  function off(){state=null;farState=null}
  window.JoltShadowMap={render,bind,off};
 })();

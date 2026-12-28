@@ -22,10 +22,10 @@
  function createField(){const flakes=[];let seed=3189413,prev=null,clock=0;
    const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)|0)>>>0)/4294967296;
    // Two scales to keep enough nearby flakes while covering a large volume in depth.
-   const layers=[{count:330,r:13,h:11,scale:.82},{count:600,r:34,h:25,scale:1.04}];
+   const layers=[{count:560,r:12,h:9,scale:1.0},{count:780,r:34,h:25,scale:1.10}];
    function reset(camera,terrain){flakes.length=0;for(const layer of layers)for(let k=0;k<layer.count;k++){
      const x=camera[0]+(rand()*2-1)*layer.r,z=camera[2]+(rand()*2-1)*layer.r,ground=terrain?.(x,z),lo=Math.max(camera[1]-layer.h,Number.isFinite(ground)?ground+.06:camera[1]-layer.h),hi=camera[1]+layer.h;
-     flakes.push({layer,x,y:lo+rand()*Math.max(0,hi-lo),z,s:.009+rand()*.024,sink:.55+rand()*1.8,bias:(rand()-.5)*1.1,phase:rand()*Math.PI*2,freq:.45+rand()*1.3,px:NaN,py:NaN,blocked:lo>=hi});
+     flakes.push({layer,x,y:lo+rand()*Math.max(0,hi-lo),z,s:.016+rand()*.036,sink:.55+rand()*1.8,bias:(rand()-.5)*1.1,phase:rand()*Math.PI*2,freq:.45+rand()*1.3,px:NaN,py:NaN,blocked:lo>=hi,floor:ground,gx:x,gz:z});
    }prev=camera.slice();}
    function step(camera,dt,terrain,tier=0){if(!prev||Math.hypot(camera[0]-prev[0],camera[1]-prev[1],camera[2]-prev[2])>28)reset(camera,terrain);prev=camera.slice();dt=clamp(dt,0,.065);clock+=dt;
      const wind=.64+.34*Math.sin(clock*.27),active=[];for(let i=0;i<flakes.length;i++){const p=flakes[i];const {r,h}=p.layer;
@@ -36,17 +36,42 @@
        p.x+=(wind+p.bias+Math.sin(p.phase+clock*p.freq)*.8)*dt;p.z+=(.24+Math.cos(p.phase+clock*p.freq*.77)*.51)*dt;p.y-=(p.sink+.18*Math.sin(clock*p.freq*1.7+p.phase))*dt;
        let recycle=false;const wrap=(v,min,max)=>{if(v>=min&&v<max)return v;recycle=true;return min+((v-min)%(max-min)+(max-min))%(max-min)};
        p.x=wrap(p.x,camera[0]-r,camera[0]+r);p.z=wrap(p.z,camera[2]-r,camera[2]+r);p.y=wrap(p.y,camera[1]-h,camera[1]+h);
-       const floor=terrain?.(p.x,p.z);p.blocked=Number.isFinite(floor)&&floor+.06>=camera[1]+h;if(!p.blocked&&Number.isFinite(floor)&&p.y<floor+.06){p.y=camera[1]+h*(.82+.17*rand());recycle=true;}
+       if(recycle||Math.hypot(p.x-p.gx,p.z-p.gz)>1.65){p.floor=terrain?.(p.x,p.z);p.gx=p.x;p.gz=p.z;}const floor=p.floor;p.blocked=Number.isFinite(floor)&&floor+.06>=camera[1]+h;if(!p.blocked&&Number.isFinite(floor)&&p.y<floor+.06){p.y=camera[1]+h*(.82+.17*rand());recycle=true;}
        if(recycle)p.px=p.py=NaN;
      }return active;
    }
    return {step,reset,clear(){flakes.length=0;prev=null;},get count(){return flakes.length}};
  }
- let canvas,g,field=createField(),visible=false,lastReport=-1;
+ let canvas,g,field=createField(),visible=false,lastReport=-1,frost=0,frostSprite=null,hits=[],hitClock=0,hitSeed=341285;
  function init(){if(canvas||!root.document?.body)return Boolean(canvas);canvas=document.createElement('canvas');canvas.id='winter-weather';canvas.setAttribute('aria-hidden','true');canvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;display:none';document.body.append(canvas);g=canvas.getContext('2d',{alpha:true});return !!g;}
  function allowed(){const s=root.JoltLobby?.screen?.();return !root.document?.hidden&&(!s||s==='play'||s==='spectate');}
- function hide(){if(canvas)canvas.style.display='none';if(visible){visible=false;field.clear();if(root.document)document.documentElement.dataset.joltWinterWeather='off';}}
+ function hide(){if(canvas)canvas.style.display='none';if(visible){visible=false;field.clear();hits=[];frost=0;hitClock=0;if(root.document)document.documentElement.dataset.joltWinterWeather='off';}}
  function sprite(warm){const c=document.createElement('canvas');c.width=c.height=64;const a=c.getContext('2d'),grad=a.createRadialGradient(32,32,1,32,32,31);grad.addColorStop(0,warm?'rgba(255,251,232,1)':'rgba(249,252,255,.97)');grad.addColorStop(.21,warm?'rgba(255,247,218,.95)':'rgba(245,250,255,.92)');grad.addColorStop(.48,warm?'rgba(255,240,206,.38)':'rgba(228,243,255,.38)');grad.addColorStop(1,'rgba(226,241,255,0)');a.fillStyle=grad;a.fillRect(0,0,64,64);return c;}
+ // Fractal crystal texture, generated once. Edge coverage remains transparent
+ // in the central driving view, with gradual opacity controlled by speed.
+ function makeFrost(){
+   const c=document.createElement('canvas');c.width=640;c.height=360;const ctx=c.getContext('2d');if(!ctx?.createLinearGradient||!ctx.beginPath)return c;
+   const W=c.width,H=c.height;let seed=91764;const r=()=>((seed=(Math.imul(seed,1664525)+1013904223)|0)>>>0)/4294967296;
+   for(const [x,y,ex,ey] of [[0,0,65,0],[W,0,W-65,0],[0,0,0,40],[0,H,0,H-40]]){
+     const g=ctx.createLinearGradient(x,y,ex,ey);g.addColorStop(0,'rgba(215,237,251,.84)');g.addColorStop(.38,'rgba(188,220,239,.40)');g.addColorStop(1,'rgba(207,231,247,0)');ctx.fillStyle=g;
+     if(x!==ex)ctx.fillRect(Math.min(x,ex),0,Math.abs(x-ex),H);else ctx.fillRect(0,Math.min(y,ey),W,Math.abs(y-ey));
+   }
+   function line(x,y,a,l,weight,depth){const ex=x+Math.cos(a)*l,ey=y+Math.sin(a)*l;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(ex,ey);ctx.strokeStyle='rgba(232,248,255,'+(.34+r()*.5)+')';ctx.lineWidth=weight;ctx.stroke();
+     if(depth>0)for(let k=1;k<=3;k++){const t=k/4;for(let side of [-1,1])line(x+(ex-x)*t,y+(ey-y)*t,a+side*(.56+.32*r()),l*(.27+.11*r()),weight*.58,depth-1);}
+   }
+   for(let i=0;i<120;i++){const side=i%4,u=r(),x=side===0?0:side===1?W:u*W,y=side===2?0:side===3?H:u*H,angle=[0,Math.PI,Math.PI/2,-Math.PI/2][side]+(r()-.5)*.8;line(x,y,angle,9+r()*32,.30+r()*.65,1);}
+   return c;
+ }
+ function renderLens(speed,dt,w,h,sprite){
+   if(!frostSprite)frostSprite=makeFrost();
+   const target=clamp((speed-35)/100),rate=target>frost?.65:.48;frost+=(target-frost)*(1-Math.exp(-dt*rate));
+   if(frost>.004){g.globalAlpha=frost*.82;g.drawImage(frostSprite,0,0,w,h);}
+   const rand=()=>((hitSeed=(Math.imul(hitSeed,1664525)+1013904223)|0)>>>0)/4294967296;
+   hitClock+=dt*(.8+speed*.025);if(hitClock>1&&hits.length<16){hitClock%=1;const tall=rand()>.5,u=rand(),margin=.05+rand()*.16;
+     hits.push({x:tall?(u<.5?margin:1-margin):rand(),y:tall?rand():(u<.5?margin:1-margin),size:11+rand()*19,life:1.2+rand()*2.2,max:3.4});}
+   for(let i=hits.length-1;i>=0;i--){const a=hits[i];a.life-=dt*(1.15-frost*.45);if(a.life<=0){hits.splice(i,1);continue;}g.globalAlpha=Math.min(.75,a.life*.28);const size=a.size*(.7+frost*.5);g.drawImage(sprite,a.x*w-size/2,a.y*h-size/2,size,size);}
+   g.globalAlpha=1;
+ }
  let coldSprite,litSprite;
  const temp=[0,0,0],temp2=[0,0,0];
  function carMask(m,b,w,h,mode){if(!b?.length||mode===3)return null;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,q=0,n=0;
@@ -92,19 +117,19 @@
    // camera motion into very short exposure streaks, not an exaggerated rain shader.
    for(const p of flakes){if(p.blocked||!project(m,p.x,p.y,p.z,w,h,temp)||obstructed(mask,temp)){p.px=p.py=NaN;continue;}
      const x=temp[0],y=temp[1],depth=temp[2];if(depth>58)continue;
-     const beam=headlights?lampAt(body,p.x,p.y,p.z,lamps):0,scale=clamp(p.s*h/depth*p.layer.scale,.50,5.6),size=scale*(1+.35*beam);
-     const fog=clamp(1-depth/63),nearFade=clamp(depth/.9),opacity=(.29+.40*beam)*fog*nearFade*(.74+.26*Math.cos(p.phase));
+     const beam=headlights?lampAt(body,p.x,p.y,p.z,lamps):0,scale=clamp(p.s*h/depth*p.layer.scale,1.05,8.5),size=scale*(1+.35*beam);
+     const fog=clamp(1-depth/85),nearFade=clamp(depth/.9),opacity=(.60+.36*beam)*fog*nearFade*(.74+.26*Math.cos(p.phase));
      g.globalAlpha=opacity;const spr=beam>.14?litSprite:coldSprite;
      const motion=Number.isFinite(p.px)?Math.hypot(x-p.px,y-p.py):0;
      if(motion>1.5&&motion<70&&dt>.001){const stretch=Math.min(11,motion*.34),angle=Math.atan2(y-p.py,x-p.px);g.save();g.translate(x,y);g.rotate(angle);g.drawImage(spr,-size*.5-stretch,-size*.5,size+stretch,size);g.restore();}
      else g.drawImage(spr,x-size/2,y-size/2,size,size);
      if(beam>.15)lit++;p.px=x;p.py=y;draw++;
    }
-   g.globalAlpha=1;
+   g.globalAlpha=1;renderLens(Math.max(0,Number(state.speed)||0),clamp(dt,0,.065),w,h,coldSprite);
    // The original instrument panel lives on the scene canvas, not in HTML; leave
    // its text readable, as well as minimap and bottom speed/navigation strip.
    g.clearRect(0,0,Math.min(w,340),Math.min(h,192));g.clearRect(Math.max(0,w-224),0,224,112);g.clearRect(0,Math.max(0,h-82),w,82);
-   const now=root.performance?.now?.()??Date.now();if(now-lastReport>240){lastReport=now;document.documentElement.dataset.joltWinterWeather=JSON.stringify({active:true,particles:flakes.length,drawn:draw,lit,crystals,quality:tier});}
+   const now=root.performance?.now?.()??Date.now();if(now-lastReport>240){lastReport=now;document.documentElement.dataset.joltWinterWeather=JSON.stringify({active:true,particles:flakes.length,drawn:draw,lit,crystals,quality:tier,frost:+frost.toFixed(3),lensFlakes:hits.length});}
  }
  if(root.document){document.addEventListener('visibilitychange',()=>{if(document.hidden)hide()});if(typeof root.MutationObserver==='function'){const observer=new root.MutationObserver(()=>{if(!allowed())hide()});observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-jolt-lobby']});}}
  root.JoltWinterWeather={render,hide,project,lampAt,createField};

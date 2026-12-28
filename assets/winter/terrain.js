@@ -9,7 +9,19 @@
  function hash(x,z){let k=Math.imul(x,0x1f123bb5)^Math.imul(z,0x5f356495)^0x712bd35;k=Math.imul(k^(k>>>15),0x2c1b3c6d);return ((k^(k>>>12))>>>0)/4294967295}
  function noise(x,z){const ix=Math.floor(x),iz=Math.floor(z),u=smooth(0,1,x-ix),v=smooth(0,1,z-iz);return mix(mix(hash(ix,iz),hash(ix+1,iz),u),mix(hash(ix,iz+1),hash(ix+1,iz+1),u),v)}
  const gauss=(x,z,cx,cz,rx,rz)=>Math.exp(-(((x-cx)/rx)**2+((z-cz)/rz)**2));
- const anchors=[[-9660,-3270],[-9420,-3650],[-8930,-3820],[-8620,-3650],[-8250,-3430],[-7930,-3680],[-7380,-3840],[-6970,-3530],[-6670,-3110],[-6120,-3000],[-5780,-2580],[-5210,-2290],[-4820,-1910],[-4480,-1690],[-4580,-1250],[-4970,-1040],[-5150,-670],[-5560,-460],[-6000,-230],[-6290,90],[-6590,580],[-6960,1030],[-6810,1500],[-6670,1950],[-6970,2420],[-6700,2780],[-7160,3570],[-7600,3740],[-8140,3840],[-8510,3560],[-9040,3410],[-9250,3020],[-9770,2740],[-9750,2380],[-10080,2000],[-10080,1220],[-9640,930],[-9440,460],[-9810,140],[-10180,-620],[-9960,-1110],[-9830,-1740],[-9480,-2110],[-9670,-2540]];
+ const baseAnchors=[[-9660,-3270],[-9420,-3650],[-8930,-3820],[-8620,-3650],[-8250,-3430],[-7930,-3680],[-7380,-3840],[-6970,-3530],[-6670,-3110],[-6120,-3000],[-5780,-2580],[-5210,-2290],[-4820,-1910],[-4480,-1690],[-4580,-1250],[-4970,-1040],[-5150,-670],[-5560,-460],[-6000,-230],[-6290,90],[-6590,580],[-6960,1030],[-6810,1500],[-6670,1950],[-6970,2420],[-6700,2780],[-7160,3570],[-7600,3740],[-8140,3840],[-8510,3560],[-9040,3410],[-9250,3020],[-9770,2740],[-9750,2380],[-10080,2000],[-10080,1220],[-9640,930],[-9440,460],[-9810,140],[-10180,-620],[-9960,-1110],[-9830,-1740],[-9480,-2110],[-9670,-2540]];
+ // Deliberately alternating S-bends at driving scale rather than kilometer
+ // straightaways. Use the existing large-scale route as its corridor, then
+ // insert controlled intermediate curve points (no zigzag noise).
+ const anchors=[];
+ for(let i=0;i<baseAnchors.length;i++){
+   const a=baseAnchors[i],b=baseAnchors[(i+1)%baseAnchors.length],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);anchors.push(a);
+   if(L<240)continue;
+   const sign=i%2?-1:1,iceNear=Math.hypot(((a[0]+b[0])/2-lake.x)/lake.rx,((a[1]+b[1])/2-lake.z)/lake.rz)<1.07,
+     amp=Math.min(75,L*.145)*(iceNear?.58:1)*(.78+.27*hash(i,118));
+   const pair=L>325?[[.29,sign*amp],[.71,-sign*amp*.90]]:[[.5,sign*amp*.82]];
+   for(const [t,o] of pair)anchors.push([a[0]+dx*t-dz/L*o,a[1]+dz*t+dx/L*o]);
+ }
  function cat(a,b,c,d,t){return b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)))}
  const spline=[];for(let i=0;i<anchors.length;i++){const a=anchors[(i+anchors.length-1)%anchors.length],b=anchors[i],c=anchors[(i+1)%anchors.length],d=anchors[(i+2)%anchors.length];for(let j=0;j<320;j++){const t=j/320;spline.push([cat(a[0],b[0],c[0],d[0],t),cat(a[1],b[1],c[1],d[1],t)])}}
  const cumulative=[0];for(let i=1;i<=spline.length;i++){const a=spline[i-1],b=spline[i%spline.length];cumulative.push(cumulative[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1]))}
@@ -67,7 +79,12 @@
    if(n.distance<85){const road=cat(grade[index(n.segment-1)],grade[n.segment],grade[index(n.segment+1)],grade[index(n.segment+2)],n.t);
       // A graded, broad road bed, with a shallow crown and no berms under wheels.
       const crown=.025*(1-smooth(0,8,n.distance));
-      y=mix(road+crown,y,smooth(11.5,85,n.distance));
+      const phase=(n.segment+n.t)/N*Math.PI*2;
+      // Rounded rolling undulations: occasional compressions and crests, not
+      // 2m pyramid bumps. Same across the road width, calm on lake approaches.
+      const wave=(.20+.13*Math.sin(phase*29)) * Math.sin(phase*487)+.085*Math.sin(phase*691+.45);
+      const undulation=wave*smooth(1.09,1.30,radius(x,z));
+      y=mix(road+crown+undulation,y,smooth(11.5,85,n.distance));
    }
    return mix(lake.y,y,smooth(1.0,1.16,radius(x,z)));
  }
@@ -126,21 +143,25 @@
   for(let i=0;i<N;i+=10){if(surface(...points[i])!=='ice')continue;for(const side of [-1,1]){const p=offset(i,side*9.5,-.05),a=.16,h=1.85;face(p,[-a,0,a],[-a,0,-a],[-a,h,-a],[-a,h,a],[-1,0,0]);face(p,[a,0,-a],[a,0,a],[a,h,a],[a,h,-a],[1,0,0]);face(p,[-a,0,-a],[a,0,-a],[a,h,-a],[-a,h,-a],[0,0,-1]);face(p,[a,0,a],[-a,0,a],[-a,h,a],[a,h,a],[0,0,1]);}if(v.length>6*16*16)flush()}
   flush();return all
  }
+ // Same heading-up handedness as Desert Raid. Physical +X is screen-left
+ // when the vehicle points toward +Z in the actual chase camera.
+ function navProject(x,z,yaw,xx,zz){const sin=Math.sin(yaw),cos=Math.cos(yaw),k=.30;return [190+(-(xx-x)*cos+(zz-z)*sin)*k,205-((xx-x)*sin+(zz-z)*cos)*k]}
  let nav=null,navTime=0;
  function renderNav(x,z,yaw,rivals=[],watched=false){
    const play=api.active&&(!root.JoltLobby||['play','spectate'].includes(root.JoltLobby.screen?.()));
    if(!play){if(nav)nav.style.display='none';return}if(typeof document==='undefined')return;
-   if(!nav){nav=document.createElement('canvas');nav.width=380;nav.height=288;nav.style='position:fixed;left:15px;bottom:94px;width:190px;height:144px;border-radius:10px;border:1px solid #aac3dd80;background:#152739e8;z-index:5;pointer-events:none';document.body.append(nav)}
+   if(!nav){nav=document.createElement('canvas');nav.width=380;nav.height=288;nav.style='position:fixed;right:13px;top:151px;width:min(210px,31vw);height:auto;aspect-ratio:380/288;border-radius:10px;border:1px solid #aac3dd80;background:#152739e8;z-index:5;pointer-events:none';document.body.append(nav)}
    nav.style.display='block';const now=performance.now();if(now-navTime<100)return;navTime=now;const g=nav.getContext('2d');if(!g)return;
    g.clearRect(0,0,380,288);g.fillStyle='#192e44';g.fillRect(0,0,380,288);
-   const sin=Math.sin(yaw),cos=Math.cos(yaw),k=.30,project=(xx,zz)=>[190+((xx-x)*cos-(zz-z)*sin)*k,205-((xx-x)*sin+(zz-z)*cos)*k];
+   const project=(xx,zz)=>navProject(x,z,yaw,xx,zz);
    if(Math.hypot(x-lake.x,z-lake.z)<2700){g.fillStyle='#426b89';g.beginPath();for(let i=0;i<=64;i++){const a=i*Math.PI/32,p=project(lake.x+Math.cos(a)*lake.rx,lake.z+Math.sin(a)*lake.rz);if(i===0)g.moveTo(...p);else g.lineTo(...p)}g.closePath();g.fill()}
    const center=watched?nearestIndex(x,z):(root.JoltRace?.context()?.index??nearestIndex(x,z));g.strokeStyle='#92bed9';g.lineWidth=7;g.beginPath();for(let i=-110;i<150;i++){const p=project(...points[index(center+i)]);if(i===-110)g.moveTo(...p);else g.lineTo(...p)}g.stroke();g.strokeStyle='#e2f5ff';g.lineWidth=2;g.setLineDash([8,8]);g.stroke();g.setLineDash([]);
    const target=root.JoltRace?.checkpointTarget?.();if(target){const p=project(target.x,target.z);g.fillStyle='#ffca64';g.beginPath();g.arc(clamp(p[0],12,368),clamp(p[1],15,275),8,0,Math.PI*2);g.fill()}
    for(const e of rivals){const m=e.body;if(!m)continue;const p=project(m[12],m[14]);g.fillStyle='#ffd176';g.beginPath();g.arc(clamp(p[0],10,370),clamp(p[1],12,276),5,0,Math.PI*2);g.fill()}
-   g.fillStyle='white';g.beginPath();g.moveTo(190,193);g.lineTo(181,215);g.lineTo(199,215);g.closePath();g.fill();g.font='600 22px system-ui';g.fillStyle='#c9e8ff';g.fillText(surface(x,z)==='ice'?'ЛЁД':'СНЕГ',14,30)
+   g.fillStyle='white';g.beginPath();g.moveTo(190,193);g.lineTo(181,215);g.lineTo(199,215);g.closePath();g.fill();g.font='600 22px system-ui';g.fillStyle='#c9e8ff';const progress=root.JoltRace?.progressInfo?.();g.fillText(progress?'КП '+progress.checkpoint+'/'+progress.total:'МОРОЗНАЯ ДОЛИНА',14,30);g.textAlign='right';g.fillText(surface(x,z)==='ice'?'ЛЁД':'СНЕГ',366,30);g.textAlign='left';
+   const c=root.JoltRace?.context?.();if(c){const fraction=clamp(c.progress/(N*Math.max(1,c.laps||1)),0,1);g.fillStyle='#263e53';g.fillRect(14,266,352,8);g.fillStyle='#a5d9fa';g.fillRect(14,266,352*fraction,8);}
  }
- const friction={snow:.66,packed:.94,ice:.18};
+ const friction={snow:.63,packed:.85,ice:.105};
  function grip(x,z){return surface(x,z)==='ice'?friction.ice:mix(friction.snow,friction.packed,roadPacking(x,z));}
  function attachFriction(jolt,vehicle){const cb=new jolt.VehicleConstraintCallbacksJS();cb.OnPreStepCallback=()=>{};cb.OnPostCollideCallback=()=>{};cb.OnPostStepCallback=()=>{};cb.GetCombinedFriction=(wheelIndex,direction,tire,bodyRef)=>{
    const body=typeof bodyRef==='number'?jolt.wrapPointer(bodyRef,jolt.Body):bodyRef;let f=body.GetFriction();
@@ -169,5 +190,5 @@
    const band=quality>=2?[270,465,1080,3900]:quality===1?[270,555,1330,4150]:[270,650,1550,4300],result=[];
    for(const t of tiles){const d=Math.hypot(Math.max(t.x0-x,0,x-t.x1),Math.max(t.z0-z,0,z-t.z1));if(d>band[3])continue;let lod=d<band[0]?0:d<band[1]?1:d<band[2]?2:3;const old=previous?.get(t.key);if(old&&d<band[old.lod]+[50,80,150,300][old.lod]&&lod>old.lod)lod=old.lod;if(t.step===2&&d>(old?.lod===0?145:110))lod=Math.min(3,Math.max(1,d<band[1]?1:d<band[2]?3:3));result.push({tile:t,lod,d})}return result.sort((a,b)=>a.d-b.d)
  }
- const api={active:false,contains,height,surface,distance,roadPacking,roadVisual,routeDistance,nearestIndex,course,lake,radius,tiles,grid,geometry,samples,ribbons,markers,renderNav,decor,selected,attachSteps,attachFriction,friction,grip,spawn,extent:{x0:X0,x1:X1,z0:Z0,z1:Z1},analytic,points,heading,offset,start,length};root.JoltWinter=api;
+ const api={active:false,contains,height,surface,distance,roadPacking,roadVisual,routeDistance,nearestIndex,course,lake,radius,tiles,grid,geometry,samples,ribbons,markers,renderNav,navProject,decor,selected,attachSteps,attachFriction,friction,grip,spawn,extent:{x0:X0,x1:X1,z0:Z0,z1:Z1},analytic,points,heading,offset,start,length};root.JoltWinter=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -18,7 +18,7 @@ def calculate_gain(path, ffmpeg):
     try:
         p = subprocess.run([ffmpeg,'-nostdin','-hide_banner','-nostats','-i',str(path),'-vn',
                             '-af','loudnorm=I=-15:TP=-1:LRA=11:print_format=json','-f','null','-'],
-                           stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,timeout=240)
+                           stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,timeout=30)
         matches = re.findall(r'\{[^{}]*"input_i"[^{}]*\}',p.stderr)
         if p.returncode or not matches: return DEFAULT_GAIN
         data = json.loads(matches[-1])
@@ -36,13 +36,26 @@ def main():
     base=args.site_dir.resolve()/'music';base.mkdir(parents=True,exist_ok=True)
     if base.is_symlink(): raise SystemExit('Refusing symlinked music directory')
     ffmpeg=shutil.which('ffmpeg') if args.normalize else None
+    output=base/'playlist.json'
+    if output.is_symlink(): raise SystemExit('Refusing symlinked playlist.json')
+    # Owner-maintained playlist already contains measured replay gains. Do
+    # not re-analyze those tracks on every unrelated game build.
+    known={}
+    try:
+        for t in json.loads(output.read_text(encoding="utf-8")).get("tracks",[]):
+            f=t.get("file");g=t.get("gain")
+            if isinstance(f,str) and isinstance(g,(int,float)) and math.isfinite(g) and 0<g<=1:
+                known[f]=g
+    except (OSError,ValueError,TypeError,AttributeError): pass
     tracks=[]
     for p in sorted(base.rglob('*'),key=lambda p:p.as_posix().casefold()):
         if not p.is_file() or p.is_symlink() or p.suffix.lower() not in EXTENSIONS: continue
         rel=p.relative_to(base)
         if any(part.startswith('.') for part in rel.parts): continue
         if any((base.joinpath(*rel.parts[:i])).is_symlink() for i in range(1,len(rel.parts))): continue
-        tracks.append({'name':p.stem,'file':quote(rel.as_posix(),safe='/'),'gain':calculate_gain(p,ffmpeg)})
+        file=quote(rel.as_posix(),safe='/')
+        gain=known[file] if file in known else calculate_gain(p,ffmpeg)
+        tracks.append({'name':p.stem,'file':file,'gain':gain})
     output=base/'playlist.json'
     if output.is_symlink(): raise SystemExit('Refusing symlinked playlist.json')
     output.write_text(json.dumps({'version':1,'tracks':tracks},ensure_ascii=False,indent=2)+'\n',encoding='utf-8')

@@ -188,7 +188,7 @@ float playerHeadlights(highp vec3 p,highp vec3 n,highp vec4 car,highp vec4 forwa
  return lampSpot(p,n,u_headOriginA.xyz,u_headForward.xyz)*headVisibility(p+n*.035,u_headOriginA.xyz,0.)+lampSpot(p,n,u_headOriginB.xyz,u_headForward.xyz)*headVisibility(p+n*.035,u_headOriginB.xyz,1.);
 }
 uniform sampler2D u_depthMap,u_farDepthMap,u_bakedMap;
-uniform highp vec4 u_bakedInfo;
+uniform highp vec4 u_bakedInfo,u_iceInfo;
 uniform highp vec4 u_depthCenter,u_depthRight,u_depthUp,u_depthSun;
 uniform highp vec4 u_farDepthCenter,u_farDepthRight,u_farDepthUp,u_farDepthSun;
 highp float unpackDepth(vec4 a){return dot(a,vec4(1.,1./255.,1./65025.,1./16581375.));}
@@ -319,7 +319,16 @@ void main() {
         blue=mix(blue,vec3(.76,.88,.92),fissure*.53);
         float frost=smoothstep(.60,.81,groundNoise(p*.22)*.65+groundNoise(p*.045)*.35);
         float scuffed=routeMask*(1.-smoothstep(5.,10.,abs(roadside)))*(.23+.30*frost);
-        diffuse.rgb=mix(blue,vec3(.84,.90,.96),max(max(frost*.47,edge*.90),scuffed));
+        if(u_iceInfo.w>.5){
+          vec3 surface=texture2D(u_bakedMap,p*.095).rgb;
+          float detailFade=1.-smoothstep(80.,400.,v_sceneDepth);
+          vec3 crystalline=mix(vec3(.13,.25,.35),vec3(.80,.91,.96),smoothstep(.03,.91,surface.r));
+          blue=mix(blue,crystalline,.82*detailFade);
+          vec2 bump=(surface.gb*2.-1.)*.85*detailFade;
+          normal=normalize(normal+vec3(bump.x,0.,bump.y));
+          blue*=.75+.39*max(0.,dot(normal,normalize(vec3(-.75,.42,-.66))));
+        }
+        diffuse.rgb=mix(blue,vec3(.84,.90,.96),max(max(frost*.40,edge*.85),scuffed));
       }
     }
     if(p.x>1500.0 && distance(diffuse.rgb,vec3(.71,.49,.28))<.035){
@@ -448,11 +457,15 @@ void main() {
         baked=b*.39; }
       gl_FragColor.rgb*=1.0-max(shadow,baked);
    }else if(v_sceneWorld.x < -2500.0 && (winterSnow>.5||winterIce>.5)){
-      float winterCarShadow=max(max(carShadow(v_sceneWorld,u_desertCar0),carShadow(v_sceneWorld,u_desertCar1)),max(carShadow(v_sceneWorld,u_desertCar2),carShadow(v_sceneWorld,u_desertCar3)));
-      gl_FragColor.rgb*=1.-winterCarShadow*.82;
+      float winterCarShadow=u_depthCenter.w>.5?trueShadow(v_sceneWorld):max(max(carShadow(v_sceneWorld,u_desertCar0),carShadow(v_sceneWorld,u_desertCar1)),max(carShadow(v_sceneWorld,u_desertCar2),carShadow(v_sceneWorld,u_desertCar3)));
+      highp vec2 buv=(v_sceneWorld.xz-vec2(-11264.,-4864.))/vec2(8192.,9728.);
+      float baked=0.;if(u_iceInfo.z>.5&&buv.x>=0.&&buv.x<=1.&&buv.y>=0.&&buv.y<=1.){
+        baked=texture2D(u_headMap,buv).r*.52*smoothstep(24.,65.,v_sceneDepth);
+      }
+      gl_FragColor.rgb*=1.-max(winterCarShadow*.82,baked);
    }
    #ifdef normalFlag
-      highp vec3 n=normalize(v_normal);
+      highp vec3 n=normalize(normal);
       float lamp=playerHeadlights(v_sceneWorld,n,u_desertCar0,u_lamp0)+headlights(v_sceneWorld,n,u_desertCar1,u_lamp1)+headlights(v_sceneWorld,n,u_desertCar2,u_lamp2)+headlights(v_sceneWorld,n,u_desertCar3,u_lamp3);
       gl_FragColor.rgb+=diffuse.rgb*vec3(1.0,.95,.83)*min(1.1,lamp);
       // Stable, world-space glints on snow crystals. Fade with distance to
@@ -482,7 +495,7 @@ void main() {
    // Cool atmospheric distance haze and contrast, avoiding flat saturated colors.
    float haze=smoothstep(95.0,550.0,v_sceneDepth)*.70;
    if(v_sceneWorld.x>1500.0){float desertHaze=smoothstep(160.0,2100.0,v_sceneDepth)*.80;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.88,.63,.44),desertHaze);}
-   else if(v_sceneWorld.x < -2500.0){float winterHaze=smoothstep(140.,4000.,v_sceneDepth)*.88;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.58,.70,.80),winterHaze);}
+   else if(v_sceneWorld.x < -2500.0){float winterHaze=(1.-exp(-max(0.,v_sceneDepth-32.)*.0027))*.91;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.68,.76,.83),winterHaze);}
    else gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.54,.65,.73),haze);
 	#ifdef fogFlag
 		gl_FragColor.rgb = mix(gl_FragColor.rgb, u_fogColor.rgb, v_fog);

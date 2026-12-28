@@ -35,8 +35,8 @@
    return [0,1].map(side=>{
      const res={snow:{gain:0,rate:.7,pos:null,count:0,score:-1},ice:{gain:0,rate:.7,pos:null,count:0,score:-1}};
      for(const i of [side,side+2]){const wheel=wheels?.[i];if(!wheel?.contact||!res[wheel.surface])continue;
-       const kind=wheel.surface,a=res[kind],load=Math.sqrt(clamp(wheel.load??1,.12,1)),slip=smoothstep(.45,11,Math.hypot(wheel.side||0,.88*(wheel.slip??wheel.spin??0)));
-       const score=rolling*.7+slip;const contribution=load*(kind==='snow'?.34*rolling+.20*slip:.18*rolling+.32*slip);
+       const kind=wheel.surface,a=res[kind],load=Math.sqrt(clamp(wheel.load??1,.12,1)),slip=smoothstep(.35,kind==='ice'?7:11,Math.hypot(wheel.side||0,.88*(wheel.slip??wheel.spin??0)));
+       const score=rolling*.7+slip;const contribution=load*(kind==='snow'?.34*rolling+.20*slip:.25*rolling+.67*slip);
        a.gain+=contribution*.58;a.count++;a.rate=Math.max(a.rate,kind==='snow'?.70+.80*smoothstep(3,130,s)+.12*slip:.76+.57*smoothstep(3,150,s)+.20*slip);
        if(score>a.score){a.score=score;a.pos=[wheel.x,wheel.y+.1,wheel.z];}
      }

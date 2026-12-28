@@ -14166,11 +14166,15 @@ l_DriveGame_prepareWinterSteps = function*($this) {
  // the moving car's render loop except the small budgeted streaming queue.
  for(const e of chosen){const model=l_DriveGame_winterModel($this,w.geometry(e.tile,e.lod));if(model)$this.$winterGround.set(e.tile.key,model);yield {stage:'Генерация снежных гор и долин',done:++i,total}}
  $this.$winterCenter=[spawn.x,spawn.z];$this.$winterQuality=quality;$this.$winterSelected=new Map(chosen.map(e=>[e.tile.key,e.lod]));$this.$winterJobs=[];
- const ribbons=w.markers();$this.$winterRouteModels=[];i=0;
+ const ribbons=[];$this.$winterRouteModels=[];i=0;
  for(const g of ribbons){const model=l_DriveGame_winterModel($this,g);if(model)$this.$winterRouteModels.push(model);yield {stage:'Маршрут и ледовые указатели',done:++i,total:ribbons.length}}
+ if(!window.JoltWinterIceTexture){const tex=cbgg_Texture__init_2(cbg_Gdx_files.$internal($rt_str("winter/ice-surface.jpg")),1);cbgg_Texture$TextureWrap_$callClinit();tex.$setWrap(cbgg_Texture$TextureWrap_Repeat,cbgg_Texture$TextureWrap_Repeat);tex.$setFilter(cbgg_Texture$TextureFilter_MipMapLinearLinear,cbgg_Texture$TextureFilter_Linear);window.JoltWinterIceTexture=tex;}
+ if(!window.JoltWinterBakedShadowTexture){const tex=cbgg_Texture__init_2(cbg_Gdx_files.$internal($rt_str("winter/baked-tree-shadows.png")),1);tex.$setFilter(cbgg_Texture$TextureFilter_MipMapLinearLinear,cbgg_Texture$TextureFilter_Linear);window.JoltWinterBakedShadowTexture=tex;}
  const d=w.decor(),loader=cbgggl_G3dModelLoader__init_1(cbgu_JsonReader__init_0()),mipProvider=cbgggu_TextureProvider$FileTextureProvider__init_0(),tc=new Map();
  mipProvider.$useMipMaps1=1;mipProvider.$minFilter2=cbgg_Texture$TextureFilter_MipMapLinearLinear;
  const provider={$load7(name){const k=$rt_ustr(name);if(!tc.has(k))tc.set(k,mipProvider.$load7(name));return tc.get(k)}};
+ const beacon=loader.$loadModel0(cbg_Gdx_files.$internal($rt_str("desert/beacon.g3dj")),provider,null),finishGate=loader.$loadModel0(cbg_Gdx_files.$internal($rt_str("desert/finish-gate.g3dj")),provider,null);
+ $this.$models.$add(beacon);$this.$models.$add(finishGate);$this.$winterBeacon=cbggg_ModelInstance__init_(beacon);$this.$winterFinishGate=cbggg_ModelInstance__init_(finishGate);
  $this.$winterDecorModels=[];i=0;
  for(const spec of d.species){const models={};for(const lod of ['near','far']){const model=loader.$loadModel0(cbg_Gdx_files.$internal($rt_str(spec[lod])),provider,null);cbggga_FloatAttribute_$callClinit();for(let j=0;j<model.$materials.$size0;j++){const m=model.$materials.$get(j);if($rt_ustr(m.$id1).startsWith('MASK_'))cbggg_Attributes_set(m,cbggga_FloatAttribute__init_0(cbggga_FloatAttribute_AlphaTest,.42));}$this.$models.$add(model);models[lod]=model;yield {stage:'Снег на хвое, гирлянды, подарки',done:++i,total:d.species.length*2};}$this.$winterDecorModels.push(models)}
  $this.$winterDecorBins=new Map();for(const [sp,x,y,z,scale,yaw] of d.instances){const key=Math.floor(x/128)+':'+Math.floor(z/128);let b=$this.$winterDecorBins.get(key);if(!b){b={x:Math.floor(x/128)*128+64,z:Math.floor(z/128)*128+64,a:[]};$this.$winterDecorBins.set(key,b)}b.a.push({sp,x,y,z,scale,yaw})}
@@ -14190,8 +14194,8 @@ l_DriveGame_renderWinter = ($this,x,z) => {
  if(!$this.$winterGround)return;const planes=l_DriveGame_frustumPlanes($this.$camera.$combined.$val.data);let tiles=0,triangles=0,props=0;
  for(const [k,m] of $this.$winterGround)if($this.$winterSelected.has(k)&&l_DriveGame_visibleBox(planes,m.bounds)){$this.$batch.$render0(m.instance,$this.$environment0);tiles++;triangles+=m.triangles}
  for(const m of $this.$winterRouteModels)if(Math.hypot(x-m.bounds[0],z-m.bounds[2])<1800&&l_DriveGame_visibleBox(planes,m.bounds))$this.$batch.$render0(m.instance,$this.$environment0);
- const quality=window.JoltWinterQuality?.level?.()||0,budget=[200,150,112][quality]??200,farScale=[1,.87,.72][quality]??1,nearScale=[1,.90,.76][quality]??1,d=window.JoltWinter.decor(),visible=[];for(const b of $this.$winterDecorBins.values())if(Math.hypot(b.x-x,b.z-z)<620*farScale+25)for(const e of b.a){const spec=d.species[e.sp],dist=Math.hypot(e.x-x,e.z-z),maxDistance=spec.maxDistance*(e.sp>=2?Math.max(.92,farScale):farScale);if(dist<maxDistance&&l_DriveGame_visibleBox(planes,[e.x,e.y+5*e.scale,e.z,4*e.scale,6*e.scale,4*e.scale]))visible.push({e,spec,dist})}
- visible.sort((a,b)=>a.dist-b.dist);for(const {e,spec,dist} of visible.slice(0,budget)){const lod=dist<Math.max(32,spec.nearDistance*nearScale)?'near':'far';let inst=e[lod];if(!inst){inst=cbggg_ModelInstance__init_($this.$winterDecorModels[e.sp][lod]);inst.$transform0.$setToTranslation(e.x,e.y,e.z).$rotate(cbgm_Vector3_Y,e.yaw*180/Math.PI).$scale(e.scale,e.scale,e.scale);e[lod]=inst}$this.$batch.$render0(inst,$this.$environment0);props++}
+ const quality=window.JoltWinterQuality?.level?.()||0,budget=[200,150,112][quality]??200,farScale=[1,.87,.72][quality]??1,nearScale=[1,.90,.76][quality]??1,d=window.JoltWinter.decor(),visible=[],small=[];for(const b of $this.$winterDecorBins.values())if(Math.hypot(b.x-x,b.z-z)<620*farScale+25)for(const e of b.a){const spec=d.species[e.sp],dist=Math.hypot(e.x-x,e.z-z),maxDistance=spec.maxDistance*(e.sp===2||e.sp===3?Math.max(.92,farScale):farScale);if(dist<maxDistance&&l_DriveGame_visibleBox(planes,e.sp>=4?[e.x,e.y+.75*e.scale,e.z,1.5*e.scale,1.0*e.scale,1.5*e.scale]:[e.x,e.y+5*e.scale,e.z,4*e.scale,6*e.scale,4*e.scale]))(e.sp>=4?small:visible).push({e,spec,dist})}
+ visible.sort((a,b)=>a.dist-b.dist);small.sort((a,b)=>a.dist-b.dist);for(const {e,spec,dist} of visible.slice(0,budget).concat(small.slice(0,[30,18,10][quality]??30))){const lod=dist<Math.max(32,spec.nearDistance*nearScale)?'near':'far';let inst=e[lod];if(!inst){inst=cbggg_ModelInstance__init_($this.$winterDecorModels[e.sp][lod]);inst.$transform0.$setToTranslation(e.x,e.y,e.z).$rotate(cbgm_Vector3_Y,e.yaw*180/Math.PI).$scale(e.scale,e.scale,e.scale);e[lod]=inst}$this.$batch.$render0(inst,$this.$environment0);props++}
  if(($this.$winterFrame=($this.$winterFrame||0)+1)%20===0)document.documentElement.dataset.joltWinterDraw=JSON.stringify({tiles,triangles,props,quality,budget,cache: $this.$winterGround.size,pending:$this.$winterJobs.length});
 },
 l_DriveGame_prepareDesert = $this => {for(const step of l_DriveGame_prepareDesertSteps($this)){if(step.awaiting)throw Error("Desert assets still downloading");}},
@@ -15702,7 +15706,7 @@ l_DriveGame_render = $this => {
         }
         var$1.$fieldOfView=watched?67:window.JoltNitro.cameraFov(l_DrivePhysics_speedKmh($p),$dt,$this.$cameraMode);
         var$1.$update();
-        window.JoltWinterWeather?.render({active:!!$this.$winterMode,dt:$dt,matrix:cam.$combined.$val.data,camera:[cam.$position9.$x,cam.$position9.$y,cam.$position9.$z],body:$this.$chassis.$transform0.$val.data,mode:$this.$cameraMode});
+        window.JoltWinterWeather?.render({active:!!$this.$winterMode,dt:$dt,matrix:cam.$combined.$val.data,camera:[cam.$position9.$x,cam.$position9.$y,cam.$position9.$z],body:$this.$chassis.$transform0.$val.data,mode:$this.$cameraMode,speed:l_DrivePhysics_speedKmh($p)});
         {const gear=l_DrivePhysics_gear($p),brake=(!!$brakeHeld&&gear>=0)||$hand>.1;
           if($this.$realCarModel&&$this.$chassis){const materials=$this.$chassis.$materials0;
             for(let i=0;i<materials.$size0;i++){const mat=materials.$get(i),id=$rt_ustr(mat.$id1);if(id==='Taillight_Glass'){const emission=cbggg_Attributes_get(mat,cbggga_ColorAttribute_Emissive);if(emission)emission.$color2.$set11(brake?1:.34,brake?.025:.005,brake?.018:.009,1);}}
@@ -15751,7 +15755,7 @@ l_DriveGame_render = $this => {
           const remote=window.JoltLobby.remotePoses(),m=$this.$networkMat||($this.$networkMat=cbgm_Matrix4__init_());
           for(const e of remote){const matrices=e.pose.map(a=>{cbgm_Matrix4_set1(m,a[0],a[1],a[2],a[3],a[4],a[5],a[6],1,1,1);return Float32Array.from(m.$val.data)});$this.$rivalFrame.push({id:e.id,name:e.name,stale:e.stale,color:e.color,body:matrices[0],wheels:matrices.slice(1)});}
         }
-        window.JoltWinter?.renderNav(viewPosition.$x,viewPosition.$z,watched?watched.yaw:rig.yaw,$this.$rivalFrame,!!watched);
+        window.JoltWinter?.renderNav(viewPosition.$x,viewPosition.$z,watched?watched.yaw:yaw,$this.$rivalFrame,!!watched);
         if(window.JoltRemoteCars){const cp=$this.$camera.$position9;window.JoltRemoteCars.renderTags($this.$rivalFrame,$this.$camera.$combined.$val.data,document.getElementById("canvas")?.getBoundingClientRect(),!!$p.$config.$buggy,[cp.$x,cp.$y,cp.$z]);}
         {const mats=[$this.$chassis.$transform0.$val.data,...$this.$rivalFrame.map(e=>e.body)];const kind=window.JoltVehicleSelect.current()==='buggy'?2:1;
           window.JoltLampMatrices=mats;window.JoltDesertShadowCars=mats.map(m=>[m[12],m[13],m[14],Math.atan2(m[8],m[10])]);
@@ -15766,6 +15770,9 @@ l_DriveGame_render = $this => {
           let visible=w>0&&Math.abs(sx)<1.25&&Math.abs(sy)<1.25;
           if(visible)for(let t=12;t<600;t*=1.7){if(window.JoltTerrain.height(c.$x+sun[0]*t,c.$z+sun[2]*t)>c.$y+sun[1]*t){visible=false;break;}}
           window.JoltDesert.glare((sx*.5+.5)*100,(.5-sy*.5)*100,visible?Math.max(0,1-Math.max(Math.abs(sx),Math.abs(sy))*.65):0);
+        }else if($this.$winterMode){
+          const shadowCars=[{body:$this.$chassis.$transform0.$val.data,wheels:$this.$wheels.data.map(w=>w.$transform0.$val.data)},...$this.$rivalFrame];
+          window.JoltShadowMap.render(viewPosition.$x,viewPosition.$y,viewPosition.$z,[-.75,.24,-.66],shadowCars,true);
         }else {window.JoltShadowMap.off();}
         var$1 = $this.$winterMode?$this.$winterSky:$this.$desertMode?$this.$desertSky:$this.$skyBox;
         if (var$1 !== null) {
@@ -15998,7 +16005,15 @@ l_DriveGame_render = $this => {
           }document.documentElement.dataset.joltVegetation=JSON.stringify({near:nearCount,far:farCount,total:window.JoltDesertVegetation.instances.length});
         }
         // Mountain race: clearly mark only the next ordered checkpoint, not every gate in view.
-        if(($this.$trackMode||$this.$winterMode)&&!$this.$desertMode&&!watched){
+        if($this.$winterMode&&!watched&&$this.$winterBeacon){
+          const q=window.JoltRace.checkpointTarget?.();if(q){const d=Math.hypot(q.x-viewPosition.$x,q.z-viewPosition.$z);
+            if(d<1100){const t=performance.now()/1000,h=window.JoltWinter.height(q.x,q.z),scale=1+Math.min(1,d/350)*1.6;
+              if(q.finish){$this.$winterFinishGate.$transform0.$setToTranslation(q.x,h,q.z).$rotate(cbgm_Vector3_Y,Math.atan2(q.heading[0],q.heading[1])*180/Math.PI);$this.$batch.$render0($this.$winterFinishGate,$this.$environment0);}
+              else{$this.$winterBeacon.$transform0.$setToTranslation(q.x,h+7+Math.sin(t*2.2)*.45,q.z).$rotate(cbgm_Vector3_Y,Math.atan2(viewPosition.$x-q.x,viewPosition.$z-q.z)*180/Math.PI).$scale(scale,scale,scale);$this.$batch.$render0($this.$winterBeacon,$this.$environment0);}
+            }
+          }
+        }
+        if($this.$trackMode&&!$this.$winterMode&&!$this.$desertMode&&!watched){
           const q=window.JoltRace.checkpointTarget?.();
           if(q&&Math.hypot(q.x-viewPosition.$x,q.z-viewPosition.$z)<($this.$winterMode?1100:218)){
             if(!$this.$mountainCheckpointModels){
@@ -55056,6 +55071,7 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
     // Keyboard commands move the rack at a finite physical rate (not a chassis-yaw assist).
     const bodySlip=Math.atan2(local.$GetX(),Math.max(3,Math.abs(forward)));
     const buggyRoad=!!cfg.$buggyImproved&&!cfg.$buggyRollLegacy,stableBuggy=buggyRoad&&!p.$buggyStabilityLegacy&&!p.$sandGripPrior,roadFront=buggyRoad?1.25:window.joltPowertrain.nativeFrontGrip(),roadRear=buggyRoad?1.22:2.02;
+    const winterDrive=!!window.JoltWinter?.active&&buggyRoad,wp=winterDrive?p.$car.$GetPosition():null,winterIceDrive=!!(wp&&window.JoltWinter.surface(wp.$GetX(),wp.$GetZ())==='ice');
     const sportBrakeAssist=p.$buggySportMode?1.12:1;
     const counterCommand=!p.$nativeV35&&!p.$nativeBrakeLegacy&&hand<.1&&speed>7&&Math.abs(bodySlip)>.065&&steer*bodySlip<-.008;
     if(!p.$nativeBrakeLegacy){const previous=p.$steer||0,rate=counterCommand?8.0:4.5-1.6*Math.min(1,speed/55);steer=previous+Math.max(-rate/120,Math.min(rate/120,steer-previous));}
@@ -55094,7 +55110,7 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
         if(contactNow){
           const q=wheel.$GetContactPosition(),x=q.$GetX(),z=q.$GetZ();
           const type=window.JoltWinter?.contains(x,z)?window.JoltWinter.surface(x,z):x>1500?window.JoltDesert.surface(x,z):"road";
-          target=type==="sand"?1:type==="gravel"?.72:type==="water"?.85:type==="snow"?.45*(1-window.JoltWinter.roadPacking(x,z)):type==="ice"?.65:0;
+          target=type==="sand"?1:type==="gravel"?.72:type==="water"?.85:type==="snow"?.18+.42*(1-window.JoltWinter.roadPacking(x,z)):type==="ice"?.78:0;
           count++;
         }
         blend[i]=contactNow&&!wasContact?target:blend[i]+(target-blend[i])*.075;
@@ -55163,7 +55179,7 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
     let rack=1/(1+speed*(p.$nativeBrakeLegacy?.034:window.joltPowertrain.nativeRackSensitivity()));
     if(!p.$nativeBrakeLegacy&&speed>15&&p.$nativeRackCap!==false){
       // Limit wheel travel to the tire's useful slip range at high speed, not body yaw.
-      const ideal=Math.atan(2.6*9.81*(buggyRoad?1.05:1.65)/(speed*speed)),maxWheel=ideal+(p.$nativeV34?.21:hand>.1?.18:(buggyRoad?(stableBuggy?.042:.055):.085)+(stableBuggy?.065:.12)*loose);
+      const ideal=Math.atan(2.6*9.81*(buggyRoad?1.05:1.65)/(speed*speed)),maxWheel=ideal+(p.$nativeV34?.21:hand>.1?.18:(buggyRoad?(stableBuggy?(winterDrive?.105:.042):.055):.085)+(stableBuggy?.065:.12)*loose);
       const limited=Math.min(rack,maxWheel/cfg.$maxSteerRadians),fade=Math.min(1,Math.max(0,(speed-15)/10));
       rack+=(limited-rack)*fade;
       if(counterCommand&&steer*bodySlip<0){const recoverAngle=Math.min(cfg.$maxSteerRadians,ideal+.085+Math.abs(bodySlip)*1.1);rack=Math.max(rack,recoverAngle/cfg.$maxSteerRadians);}
@@ -55184,12 +55200,12 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
       }else{
         // Yaw error and body slip determine the outside-wheel intervention before a spin develops.
         const angle=steer*rack*cfg.$maxSteerRadians,limit=1.35*9.81/speed,desiredYaw=Math.max(-limit,Math.min(limit,-speed*Math.tan(angle)/2.60));
-        const excess=Math.sign(slipAngle)*Math.max(0,Math.abs(slipAngle)-(intentional?.17:.045)-loose*(stableBuggy?.16:.57));
+        const excess=Math.sign(slipAngle)*Math.max(0,Math.abs(slipAngle)-(intentional?.17:.045)-(winterIceDrive?.18:winterDrive?.095:0)-loose*(stableBuggy?.16:.57));
         const overYaw=Math.sign(desiredYaw||yaw)*yaw>Math.abs(desiredYaw)+.065;
         const error=desiredYaw+excess*2.6-yaw;
         if((overYaw||Math.abs(excess)>.012)&&Math.abs(error)>.075&&(!intentional||Math.abs(excess)>.025)&&(loose<.20||Math.abs(excess)>(stableBuggy?.028:.07))){
-          escWheel=error>0?0:1;escNm=Math.min(4400,Math.abs(error)*5600)*window.joltPowertrain.nativeESC()*sportBrakeAssist*(1-(stableBuggy?.50:.82)*loose);
-          if(gas>0)gas*=Math.max(.20,1-Math.abs(excess)*2.4*window.joltPowertrain.nativeESC()*(1-(stableBuggy?.50:.80)*loose));
+          escWheel=error>0?0:1;escNm=Math.min(4400,Math.abs(error)*5600)*window.joltPowertrain.nativeESC()*sportBrakeAssist*(winterIceDrive?.38:winterDrive?.72:1)*(1-(stableBuggy?.50:.82)*loose);
+          if(gas>0)gas*=Math.max(.20,1-Math.abs(excess)*2.4*window.joltPowertrain.nativeESC()*(winterIceDrive?.38:winterDrive?.72:1)*(1-(stableBuggy?.50:.80)*loose));
         }
       }
     }
@@ -55262,15 +55278,15 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
       if(up.$y>.48&&len>.3&&strength>0){
         const rx=f.$z/len,rz=-f.$x/len,side=rx*v.$GetX()+rz*v.$GetZ(),ahead=(f.$x*v.$GetX()+f.$z*v.$GetZ())/len;
         const landing=Math.min(1,(p.$landingStabilityTicks||0)/96),drift=1-.80*Math.min(1,(p.$intentionalDriftTicks||0)/36);
-        const gate=strength*drift*Math.min(1,contacts/3)*Math.min(1,(speed-4)/5);
-        const slack=Math.max(.5,Math.abs(ahead)*(.075+.065*Math.abs(steer))*(1-.58*landing));
+        const gate=strength*drift*(winterIceDrive?.18+.42*landing:winterDrive?.58+.42*landing:1)*Math.min(1,contacts/3)*Math.min(1,(speed-4)/5);
+        const slack=Math.max(.5,Math.abs(ahead)*((winterIceDrive?.22:winterDrive?.12:.075)+(winterDrive?.12:.065)*Math.abs(steer))*(1-.58*landing));
         const excessSide=Math.sign(side)*Math.max(0,Math.abs(side)-slack),mass=cfg.$massKg;
         const accel=Math.max(-9.5,Math.min(9.5,-excessSide*(2.5+3.0*landing)))*gate;
         if(Math.abs(accel)>.03){p.$nativeAssistTorque.$Set(rx*mass*accel,0,rz*mass*accel);p.$bodies.$AddForce(p.$car.$GetID(),p.$nativeAssistTorque,je_EActivation_Activate);}
         const slip=Math.atan2(side,Math.max(3,ahead)),yaw=p.$car.$GetAngularVelocity().$GetY();
-        const yawLimit=(1.03-.25*loose)*9.81/Math.max(5,speed);
+        const yawLimit=((winterDrive?1.15:1.03)-.25*loose)*9.81/Math.max(5,speed);
         const demand=Math.max(-yawLimit,Math.min(yawLimit,-speed*Math.tan(steer*rack*cfg.$maxSteerRadians)/2.60));
-        const bias=Math.sign(slip)*Math.max(0,Math.abs(slip)-(.085+.08*Math.abs(steer))*(1-.55*landing))*1.3;
+        const bias=Math.sign(slip)*Math.max(0,Math.abs(slip)-((winterIceDrive?.23:winterDrive?.14:.085)+(winterDrive?.14:.08)*Math.abs(steer))*(1-.55*landing))*1.3;
         const target=Math.max(-1.15,Math.min(1.15,demand+bias)),error=target-yaw;
         const yawTorque=mass*Math.max(-9,Math.min(9,error*(6.0+5.0*landing)))*gate;
         if(Math.abs(error)>.035){p.$nativeAssistTorque.$Set(0,yawTorque,0);p.$bodies.$AddTorque(p.$car.$GetID(),p.$nativeAssistTorque,je_EActivation_Activate);}
@@ -61034,14 +61050,17 @@ cbgggs_DefaultShader_begin = ($this, $camera, $context) => {
       if(!program.$desertLoc)program.$desertLoc=Array.from({length:4},(_,i)=>cbggg_ShaderProgram_fetchUniformLocation0(program,$rt_str("u_desertCar"+i),0));
       for(let i=0;i<4;i++){const loc=program.$desertLoc[i],v=cars[i]||[-9999,-9999,-9999,0];if(loc>=0)cbggg_ShaderProgram_setUniformf3(program,loc,...v);}
       const sh=window.JoltShadowMap?.bind();
-      if(!program.$shadowLoc)program.$shadowLoc=Object.fromEntries(["u_depthMap","u_depthCenter","u_depthRight","u_depthUp","u_depthSun","u_farDepthMap","u_farDepthCenter","u_farDepthRight","u_farDepthUp","u_farDepthSun","u_bakedMap","u_bakedInfo","u_lamp0","u_lamp1","u_lamp2","u_lamp3","u_headMap","u_headOriginA","u_headOriginB","u_headRight","u_headUp","u_headForward"].map(k=>[k,cbggg_ShaderProgram_fetchUniformLocation0(program,$rt_str(k),0)]));
+      if(!program.$shadowLoc)program.$shadowLoc=Object.fromEntries(["u_depthMap","u_depthCenter","u_depthRight","u_depthUp","u_depthSun","u_farDepthMap","u_farDepthCenter","u_farDepthRight","u_farDepthUp","u_farDepthSun","u_bakedMap","u_bakedInfo","u_iceInfo","u_lamp0","u_lamp1","u_lamp2","u_lamp3","u_headMap","u_headOriginA","u_headOriginB","u_headRight","u_headUp","u_headForward"].map(k=>[k,cbggg_ShaderProgram_fetchUniformLocation0(program,$rt_str(k),0)]));
       const l=program.$shadowLoc,set=(k,v)=>{if(l[k]>=0)cbggg_ShaderProgram_setUniformf3(program,l[k],...v)};
       set("u_depthCenter",sh?[...sh.center,1]:[0,0,0,0]);
       if(sh){set("u_depthRight",[...sh.right,1/sh.size]);set("u_depthUp",[...sh.up,0]);set("u_depthSun",[...sh.light,0]);if(l.u_depthMap>=0)cbggg_ShaderProgram_setUniformi(program,l.u_depthMap,sh.unit);
         const f=sh.far;set("u_farDepthCenter",[...f.center,1]);set("u_farDepthRight",[...f.right,1/f.size]);set("u_farDepthUp",[...f.up,0]);set("u_farDepthSun",[...f.light,0]);if(l.u_farDepthMap>=0)cbggg_ShaderProgram_setUniformi(program,l.u_farDepthMap,sh.farUnit);}
-      set("u_bakedInfo",[0,0,0,sh?.bakedReady?1:0]);if(sh?.bakedReady&&l.u_bakedMap>=0)cbggg_ShaderProgram_setUniformi(program,l.u_bakedMap,sh.bakedUnit);
+      const ice=window.JoltWinter?.active&&window.JoltWinterIceTexture;
+      const winterBaked=window.JoltWinter?.active&&window.JoltWinterBakedShadowTexture;set("u_iceInfo",[0,0,winterBaked?1:0,ice?1:0]);set("u_bakedInfo",[0,0,0,!ice&&sh?.bakedReady?1:0]);
+      if(ice&&l.u_bakedMap>=0){cbgg_GLTexture_bind(ice,5);cbg_Gdx_gl.$glActiveTexture(33984);cbggg_ShaderProgram_setUniformi(program,l.u_bakedMap,5);}
+      else if(sh?.bakedReady&&l.u_bakedMap>=0)cbggg_ShaderProgram_setUniformi(program,l.u_bakedMap,sh.bakedUnit);
       for(let i=0;i<4;i++)set("u_lamp"+i,window.JoltLampForward?.[i]||[0,0,1,0]);
-      const h=sh?.head;set("u_headForward",h?[...h.dir,1]:[0,0,1,0]);if(h){set("u_headOriginA",[...h.origins[0],1]);set("u_headOriginB",[...h.origins[1],1]);set("u_headRight",[...h.right,1/h.size]);set("u_headUp",[...h.up,0]);if(l.u_headMap>=0)cbggg_ShaderProgram_setUniformi(program,l.u_headMap,sh.headUnit);}
+      const h=sh?.head;set("u_headForward",h?[...h.dir,1]:[0,0,1,0]);if(winterBaked&&l.u_headMap>=0){cbgg_GLTexture_bind(winterBaked,4);cbg_Gdx_gl.$glActiveTexture(33984);cbggg_ShaderProgram_setUniformi(program,l.u_headMap,4);}if(h){set("u_headOriginA",[...h.origins[0],1]);set("u_headOriginB",[...h.origins[1],1]);set("u_headRight",[...h.right,1/h.size]);set("u_headUp",[...h.up,0]);if(l.u_headMap>=0)cbggg_ShaderProgram_setUniformi(program,l.u_headMap,sh.headUnit);}
 
 
     }
@@ -64658,7 +64677,7 @@ $rt_stringPool(["Can\'t enter monitor from another thread synchronously", "Dispo
 "LowSurrogates", "PrivateUseArea", "CJKCompatibilityIdeographs", "AlphabeticPresentationForms", "ArabicPresentationForms-A", "VariationSelectors", "VerticalForms", "CombiningHalfMarks", "CJKCompatibilityForms", "SmallFormVariants", "ArabicPresentationForms-B", "HalfwidthandFullwidthForms", "all", "Specials", "Cn", "IsL", "Lu", "Ll", "Lt", "Lm", "Lo", "IsM", "Mn", "Me", "Mc", "N", "Nd", "Nl", "No", "IsZ", "Zs", "Zl", "Zp", "IsC", "Cc", "Cf", "Co", "Cs", "IsP", "Pd", "Ps", "Pe", "Pc", "Po", "IsS", "Sm", "Sc",
 "Sk", "So", "Pi", "Pf", "AheadFSet", "NonCapJointSet", "PosLookaheadJointSet", "NegLookaheadJointSet", "Capacity is negative: ", "object cannot be null.", "objects cannot be null.", "singletonList(...)", "elements", "charsetName is null", "Should never been thrown", "PosBehindJointSet", "Replacement preconditions do not hold", "Action must be non-null", "US-ASCII", "GL_EXT_texture_filter_anisotropic", "New data must have the same managed status as the old data", "decomposed char:", "NegBehindJointSet", "frame",
 "0", "glGetFloat not supported by WebGL backend", "glGetInteger not supported by WebGL backend", "GL error: ", "a_position", "a_texCoord", "a_normal", "a_color", "a_tangent", "a_binormal", "a_boneWeight", "<Quant>", "interface ", "class ", " is not subtype of ", "Should implement listener", "//", "WEB_SCRIPT_PATH", ".js", "JMultiplatform ", " is not set", "OnInit", "Failed to load javascript: ", "driveAudio", "camera", "fonts/hud.fnt", "font", "hud", "hudBackground", "environment", "JoltDriveLab", "Skybox could not load",
-"iterator(...)", "next(...)", "car/ferrari-body.g3dj", "fl", "fr", "rl", "rr", "car/ferrari-", ".g3dj", "Model fallback", "asphalt", "paint", "red curb", "tireEffects", "initialization failed", "init", "Loading Jolt Physics...", "tuningMenu", "chassis", "transform", "cabin", "hood", "trim", "wheels", "hubs", "treads", "batch", "DESERT ROSE 0.96", "Настройка  [O]", " км/ч", "Передача ", "    ", " об/мин", "Пробуксовка ~", " км/ч   Занос ", "BURNOUT / DONUT", "ПРОБУКСОВКА", "ДРИФТ", "W газ   S тормоз / назад   Space ручник   Shift нитро   C камера   R возврат",
+"iterator(...)", "next(...)", "car/ferrari-body.g3dj", "fl", "fr", "rl", "rr", "car/ferrari-", ".g3dj", "Model fallback", "asphalt", "paint", "red curb", "tireEffects", "initialization failed", "init", "Loading Jolt Physics...", "tuningMenu", "chassis", "transform", "cabin", "hood", "trim", "wheels", "hubs", "treads", "batch", "DESERT ROSE 0.97", "Настройка  [O]", " км/ч", "Передача ", "    ", " об/мин", "Пробуксовка ~", " км/ч   Занос ", "BURNOUT / DONUT", "ПРОБУКСОВКА", "ДРИФТ", "W газ   S тормоз / назад   Space ручник   Shift нитро   C камера   R возврат",
 "ВКЛ", "ВЫКЛ", "F трасса   H шоссе   P полигон   W+S + A/D пончики   T/Y/U тесты   M звук ", "Jolt native/WASM load failed", "part(...)", "config", "mtl", "GL_ARB_framebuffer_object", "GL_EXT_framebuffer_object", "com.badlogic.gdx.backends.lwjgl3.Lwjgl3GLES20", "texture width and height must be square when using mipmapping.", "AtomicFSet", "This buffer is not allocated in linear memory and does not wrap native JS buffer", "Binary", "b", "Directory", "touchDown", "touchUp", "touchDragged", "mouseMoved", "enter", "exit",
 "scrolled", "keyDown", "keyUp", "keyTyped", "none", "table", "cell", "actor", "/*", "\\t", "\\n", "\\r", "\\\\", "\\\"", "json", "javascript", "minimal", "^[a-zA-Z_$][a-zA-Z_$0-9]*$", "^[^\":,}/ ][^:]*$", "^[^\":,{\\[\\]/ ][^}\\],]*$", "UTF-8", "<MultiLine $>", "<this>", "asList(...)", "Loading asset: ", "Unsupported asset type ", "Loading script: ", "Script download failed: ", "autoShapeType must be true to use this method.", "Call end() before beginning a new shape batch.", "begin must be called first.", "autoShapeType must be enabled.",
 "Must call begin(ShapeType.", ").", ") or begin(ShapeType.", "You need to complete your cubemap data before using it", "CUSTOM", "Static", "Kinematic", "Dynamic", "a", "Mark(a=", ", b=", "step", "Step must be positive, was: ", "GLVersion", "OpenGL ES (\\d(\\.\\d){0,2})", "WebGL (\\d(\\.\\d){0,2})", "(\\d(\\.\\d){0,2})", "Invalid version string: ", "\\.", "libGDX GL", "Error parsing number: ", ", assuming: ", "PRELOAD_LOADING_ASSETS", "PRELOAD_ASSETS", "Index ", "preload.txt", "Step must be non-zero.", "Step must be greater than Int.MIN_VALUE to avoid overflow on negation.",
