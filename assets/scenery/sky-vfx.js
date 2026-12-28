@@ -2,7 +2,7 @@
 (()=>{
  'use strict';
  const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,n));
- let clock=0,route=null,nextScene=23,flares=[],groups=0,shells=[],bursts=[],ground=[],raceDust=[],forced=false;
+ let clock=0,route=null,nextScene=23,flares=[],groups=0,shells=[],bursts=[],ground=[],raceDust=[],forced=false,skyProp=null;
  const play=(kind,p)=>window.JoltAudio?.skyAccent?.(kind,p);
  const bus=()=>window.JoltWorldEvents,guest=()=>!!bus()?.guest();
  function lightGroup({x,y,z,dx,dz,group}){
@@ -10,6 +10,12 @@
      flares.push({x:x+dz*offset,y,z:z-dx*offset,origin:[x+dz*offset,y,z-dx*offset],dx,dz,age:0,life:5.7+i*.22,side,spread,trail:[],phase:group*3+i*1.14});
    }
    play('sky-sparks',{x,y,z});
+   // Pre-authored sky spectacle, visual only. It follows an animated arc in
+   // open air, has no target, collision, detection, or steering mechanism.
+   if(group===0){
+     skyProp={origin:[x,y,z],x,y,z,yaw:Math.atan2(dx,dz)*180/Math.PI,dx,dz,age:0,trail:[],life:2.6};
+     play('sky-whoosh',{x,y,z});
+   }
  }
  function flash(p){const b={...p,age:0,life:5.2};bursts.push(b);ground.push({...b,kind:'burst'});play('ground-burst',b);}
  function dustCues(points){if(points.length)play('flyby-burst',points[0]);raceDust.push(...points.map(p=>({...p,kind:'ribbon'})));raceDust.sort((a,b)=>a.delay-b.delay);}
@@ -18,10 +24,10 @@
  bus()?.on('scene-flash',flash);
  bus()?.on('dust-cues',p=>{if(p.style==='race')dustCues(p.points);});
  bus()?.on('scene-timeline',p=>timeline(p.points));
- bus()?.onReset(()=>{nextScene=clock+26;flares=[];groups=0;shells=[];bursts=[];ground=[];raceDust=[];forced=false;});
+ bus()?.onReset(()=>{nextScene=clock+26;flares=[];groups=0;shells=[];bursts=[];ground=[];raceDust=[];forced=false;skyProp=null;});
  function update(dt,x,y,z,heading,speed,key,aircraft,visible=true){
    dt=clamp(dt||0,0,.1);clock+=dt;
-   if(route!==key){route=key;nextScene=clock+26;flares=[];groups=0;shells=[];bursts=[];ground=[];raceDust=[];}
+   if(route!==key){route=key;nextScene=clock+26;flares=[];groups=0;shells=[];bursts=[];ground=[];raceDust=[];skyProp=null;}
    if(!aircraft||aircraft.type!=='jet'||aircraft.t<.3)groups=0;
    // Authored, decorative light ribbons. They are only animated visual props.
    if(!guest()&&visible&&aircraft?.type==='jet'&&aircraft.kind!=='front'&&groups<3&&aircraft.t>=3.95+groups*.22){
@@ -37,6 +43,13 @@
      p.trail=p.trail.filter(q=>p.age-q.t<3.2);
    }
    flares=flares.filter(p=>p.age<p.life+3.3);
+   if(skyProp){const p=skyProp;p.age+=dt;const t=clamp(p.age/p.life);
+     // A purely authored art animation, always the same open-air arc.
+     const along=360*t,side=22*Math.sin(t*Math.PI);
+     p.x=p.origin[0]+p.dx*along+p.dz*side;p.z=p.origin[2]+p.dz*along-p.dx*side;p.y=p.origin[1]+24*Math.sin(t*Math.PI*.85);
+     if(p.age<p.life){const old=p.trail.at(-1);if(!old||p.age-old.t>.045)p.trail.push({x:p.x,y:p.y,z:p.z,t:p.age});}
+     p.trail=p.trail.filter(q=>p.age-q.t<1.6);if(p.age>p.life+1.6)skyProp=null;
+   }
    // Rare separate spectacle on the route: pre-staged decorative sky-to-ground animation.
    if(!guest()&&key==='desert'&&(forced||clock>=nextScene&&speed>7)&&window.JoltDesert){
      forced=false;nextScene=clock+48+Math.random()*25;window.JoltRace?.scheduleSetback?.('scenery');
@@ -56,11 +69,20 @@
    for(const d of raceDust)d.delay-=dt;while(raceDust.length&&raceDust[0].delay<=0)ground.push(raceDust.shift());
    for(const p of shells){p.age+=dt;if(!p.burst&&p.age>=p.duration){p.burst=true;const b={x:p.x,y:p.y,z:p.z,age:0,life:6.5};bursts.push(b);ground.push({...b,kind:'burst'});play('ground-burst',b);}}
    shells=shells.filter(p=>p.age<p.duration+.1);for(const p of bursts)p.age+=dt;bursts=bursts.filter(p=>p.age<p.life);
-   document.documentElement.dataset.joltSkyVfx=JSON.stringify({rocket:false,flares:flares.filter(p=>p.age<p.life).length,smokeTrail:flares.reduce((n,p)=>n+p.trail.length,0),falling:shells.filter(p=>p.age>=0&&!p.burst).length,bursts:bursts.length});
+   document.documentElement.dataset.joltSkyVfx=JSON.stringify({rocket:!!(skyProp&&skyProp.age<skyProp.life),flares:flares.filter(p=>p.age<p.life).length,smokeTrail:flares.reduce((n,p)=>n+p.trail.length,0),falling:shells.filter(p=>p.age>=0&&!p.burst).length,bursts:bursts.length});
  }
  function shake(x,y,z){let a=0,phase=0;for(const p of bursts){const d=Math.hypot(p.x-x,p.y-y,p.z-z),age=p.age;if(age>1.0)continue;const w=Math.exp(-age*4.6)*Math.max(0,1-d/170);a+=w;phase+=w*(p.x+p.z)*.07;}a=Math.min(1.25,a);return [Math.sin(clock*31+phase)*a*.18,Math.sin(clock*43+.8)*a*.12,Math.sin(clock*26+2.2)*a*.10];}
  function draw(g,project){
    function glow(x,y,r,stops){if(!(r>0)||!Number.isFinite(x+y+r))return;const gr=g.createRadialGradient(x,y,0,x,y,r);for(const [p,c] of stops)gr.addColorStop(p,c);g.fillStyle=gr;g.fillRect(x-r,y-r,2*r,2*r);}
+   if(skyProp){
+     const p=skyProp;g.save();g.globalCompositeOperation='source-over';
+     // Soft layered luminous vapor puffs in the camera projection. They
+     // attenuate with age and never interact with cars or surroundings.
+     for(const q of p.trail){const a=project(q.x,q.y,q.z),b=project(q.x,q.y+1,q.z);if(!a||!b)continue;const age=p.age-q.t,f=clamp(1-age/1.6),r=clamp(Math.hypot(a[0]-b[0],a[1]-b[1])*(.9+age*2.7),1.2,12);
+       glow(a[0],a[1],r,[[0,`rgba(232,239,247,${.64*f})`],[.45,`rgba(161,178,192,${.38*f})`],[1,'rgba(192,202,210,0)']]);}
+     if(p.age<p.life){const a=project(p.x-p.dx*2.5,p.y,p.z-p.dz*2.5),b=project(p.x-p.dx*2.5,p.y+1,p.z-p.dz*2.5);if(a&&b){const r=clamp(Math.hypot(a[0]-b[0],a[1]-b[1])*2,3,14);g.globalCompositeOperation='screen';glow(a[0],a[1],r,[[0,'rgba(255,255,231,1)'],[.25,'rgba(255,193,80,.92)'],[.62,'rgba(255,89,20,.36)'],[1,'rgba(255,90,20,0)']]);}}
+     g.restore();
+   }
    if(flares.length){
      g.save();g.globalCompositeOperation='source-over';g.lineCap='round';
      for(const p of flares){
@@ -90,6 +112,6 @@
      const xdir=Math.sin(heading),zdir=Math.cos(heading);const start={x:x+zdir*side*3,z:z-xdir*side*3};start.y=(window.JoltTerrain?.height(start.x,start.z)||0)+.08;
      const points=[];for(let i=0;i<10;i++){let xx=start.x+xdir*(i-.5)*5,zz=start.z+zdir*(i-.5)*5;points.push({x:xx,y:(window.JoltTerrain?.height(xx,zz)||0)+.08,z:zz,delay:i*.095});}
      dustCues(points);bus()?.publish('dust-cues',{style:'race',points});
-   },raceBurst(x,y,z){const p={x,y,z};flash(p);bus()?.publish('scene-flash',p);},rocket:()=>null,takeGround(){const q=ground;ground=[];return q;},force(){forced=true;}};
+   },raceBurst(x,y,z){const p={x,y,z};flash(p);bus()?.publish('scene-flash',p);},rocket:()=>skyProp&&skyProp.age<skyProp.life?skyProp:null,takeGround(){const q=ground;ground=[];return q;},force(){forced=true;}};
  if(window.JoltDev?.enabled!==false&&new URLSearchParams(location.search).has('airliner-test')){const b=document.createElement('button');b.textContent='Тест взрывной сцены';b.style='position:fixed;left:260px;top:207px;z-index:10;padding:10px;background:#ae762c;border:0;color:white;cursor:pointer';b.onclick=()=>window.JoltSkyVFX.force();document.body.append(b);}
 })();

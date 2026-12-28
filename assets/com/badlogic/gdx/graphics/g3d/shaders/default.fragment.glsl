@@ -188,7 +188,7 @@ float playerHeadlights(highp vec3 p,highp vec3 n,highp vec4 car,highp vec4 forwa
  return lampSpot(p,n,u_headOriginA.xyz,u_headForward.xyz)*headVisibility(p+n*.035,u_headOriginA.xyz,0.)+lampSpot(p,n,u_headOriginB.xyz,u_headForward.xyz)*headVisibility(p+n*.035,u_headOriginB.xyz,1.);
 }
 uniform sampler2D u_depthMap,u_farDepthMap,u_bakedMap;
-uniform highp vec4 u_bakedInfo,u_iceInfo,u_snowCoat;
+uniform highp vec4 u_bakedInfo,u_iceInfo,u_snowCoat,u_airVisual;
 uniform highp vec4 u_depthCenter,u_depthRight,u_depthUp,u_depthSun;
 uniform highp vec4 u_farDepthCenter,u_farDepthRight,u_farDepthUp,u_farDepthSun;
 highp float unpackDepth(vec4 a){return dot(a,vec4(1.,1./255.,1./65025.,1./16581375.));}
@@ -522,7 +522,7 @@ void main() {
    // Cool atmospheric distance haze and contrast, avoiding flat saturated colors.
    float haze=smoothstep(95.0,550.0,v_sceneDepth)*.70;
    if(v_sceneWorld.x>1500.0){float desertHaze=smoothstep(160.0,2100.0,v_sceneDepth)*.80;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.88,.63,.44),desertHaze);}
-   else if(v_sceneWorld.x < -2500.0){float winterHaze=(1.-exp(-max(0.,v_sceneDepth-32.)*.0027))*.91;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.68,.76,.83),winterHaze);}
+   else if(v_sceneWorld.x < -2500.0){float winterHaze=(1.-exp(-max(0.,v_sceneDepth-32.)*.0027))*.91;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.68,.76,.83),winterHaze*(1.-.72*u_airVisual.w));}
    else gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.54,.65,.73),haze);
 	#ifdef fogFlag
 		gl_FragColor.rgb = mix(gl_FragColor.rgb, u_fogColor.rgb, v_fog);

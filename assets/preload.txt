@@ -166,7 +166,7 @@ i:b:/vegetation/saguaro-cactus-2.g3dj:28247:1
 i:b:/scenery/airliner.g3dj:600836:1
 i:b:/scenery/fast-jet.g3dj:192402:1
 i:b:/fx/sand-plume.png:13331:1
-i:b:/scenery/sky-effect.g3dj:40233:1
+i:b:/scenery/sky-effect.g3dj:101237:1
 i:b:/fx/cinematic-fire.png:85624:1
 i:b:/fx/cinematic-smoke.png:73807:1
 i:b:/audio/cinematic-impact.wav:264678:1
