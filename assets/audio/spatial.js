@@ -66,7 +66,7 @@
     const jet=a.type==='jet',voice=jet?jetVoice:airlinerVoice,other=jet?airlinerVoice:jetVoice;if(!voice)return;
     smooth(other?.gain.gain,0,.06);position(voice.panner,a.x,a.y,a.z);
     // Jet roar has more high-frequency turbulence and faster envelope; both use positional distance and Doppler.
-    const gain=(jet?1.18:.83)*a.volume;window.JoltRadio?.effectLevel(clamp((gain-.12)*.85,0,.68));smooth(voice.gain.gain,gain,jet?.045:.08);smooth(voice.source.playbackRate,a.doppler||1,jet?.065:.10);
+    const gain=(jet?1.40:.90)*a.volume;window.JoltRadio?.effectLevel(clamp((gain-.12)*.85,0,.68));smooth(voice.gain.gain,gain,jet?.045:.08);smooth(voice.source.playbackRate,a.doppler||1,jet?.065:.10);
     document.documentElement.dataset.joltAirlinerAudio=JSON.stringify({type:a.type,gain:+gain.toFixed(3),doppler:+(a.doppler||1).toFixed(3),distance:+a.distance.toFixed(1),active:true});
   }
   function tireMix(w){
