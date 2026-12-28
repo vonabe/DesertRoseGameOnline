@@ -264,10 +264,13 @@ void main() {
     // Winter materials are deliberately unique terrain markers. Other white
     // objects, vehicle paint and decorative snow caps retain their own materials.
     if(p.x < -2500.0){
-      float fresh=1.-step(.008,distance(diffuse.rgb,vec3(.91,.94,.98)));
-      float packedSnow=1.-step(.008,distance(diffuse.rgb,vec3(.67,.74,.83)));
+      float fresh=1.-step(.008,distance(u_diffuseColor.rgb,vec3(.91,.94,.98)));
+      float packedSnow=1.-step(.008,distance(u_diffuseColor.rgb,vec3(.67,.74,.83)));
+      #ifdef colorFlag
+        packedSnow=max(packedSnow,fresh*smoothstep(.04,.96,1.-v_color.r));
+      #endif
       winterSnow=max(fresh,packedSnow);
-      winterIce=1.-step(.015,distance(diffuse.rgb,vec3(.36,.58,.73)));
+      winterIce=1.-step(.015,distance(u_diffuseColor.rgb,vec3(.36,.58,.73)));
       if(winterSnow>.5){
         float macro=groundNoise(p*.027)*.55+groundNoise(p*.128)*.45;
         float drift=groundNoise(p*.32)*.65+groundNoise(p*1.7)*.35;
@@ -279,7 +282,7 @@ void main() {
         stone*=.86+.12*sin(v_sceneWorld.y*.43+4.*groundNoise(p*.10));
         clean=mix(clean,stone,rock*.85*fresh);
         clean*=.94+.08*drift+.04*grains*nearDetail;
-        vec3 pressed=mix(vec3(.52,.61,.70),vec3(.78,.83,.88),macro);
+        vec3 pressed=mix(vec3(.63,.71,.79),vec3(.84,.89,.93),macro);
         pressed*=.89+.10*drift+.11*grains*nearDetail;
         diffuse.rgb=mix(clean,pressed,packedSnow);
       }else if(winterIce>.5){

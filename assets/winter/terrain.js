@@ -48,6 +48,8 @@
    return {distance:Math.sqrt(best),index:index(idx+(frac>.5?1:0)),segment:idx,t:frac}
  }
  function distance(x,z){return nearest(x,z,true).distance}
+ // A continuous packing mask sampled at terrain vertices. Never overlay a second road plane.
+ function roadPacking(x,z){return surface(x,z)==='ice'?0:1-smooth(5.2,9.0,nearest(x,z).distance)}
  function routeDistance(x,z){const b=key(bin(x,X0),bin(z,Z0));return wideBuckets.has(b)?nearest(x,z,true).distance:10000}
  function nearestIndex(x,z){return nearest(x,z,true).index}
  function analytic(x,z){
@@ -117,7 +119,7 @@
  function renderNav(x,z,yaw,rivals=[],watched=false){
    const play=api.active&&(!root.JoltLobby||['play','spectate'].includes(root.JoltLobby.screen?.()));
    if(!play){if(nav)nav.style.display='none';return}if(typeof document==='undefined')return;
-   if(!nav){nav=document.createElement('canvas');nav.width=380;nav.height=288;nav.style='position:fixed;left:15px;bottom:15px;width:190px;height:144px;border-radius:10px;border:1px solid #aac3dd80;background:#152739e8;z-index:5;pointer-events:none';document.body.append(nav)}
+   if(!nav){nav=document.createElement('canvas');nav.width=380;nav.height=288;nav.style='position:fixed;left:15px;bottom:94px;width:190px;height:144px;border-radius:10px;border:1px solid #aac3dd80;background:#152739e8;z-index:5;pointer-events:none';document.body.append(nav)}
    nav.style.display='block';const now=performance.now();if(now-navTime<100)return;navTime=now;const g=nav.getContext('2d');if(!g)return;
    g.clearRect(0,0,380,288);g.fillStyle='#192e44';g.fillRect(0,0,380,288);
    const sin=Math.sin(yaw),cos=Math.cos(yaw),k=.30,project=(xx,zz)=>[190+((xx-x)*cos-(zz-z)*sin)*k,205-((xx-x)*sin+(zz-z)*cos)*k];
@@ -155,5 +157,5 @@
    const band=quality>=2?[270,465,1080,3900]:quality===1?[270,555,1330,4150]:[270,650,1550,4300],result=[];
    for(const t of tiles){const d=Math.hypot(Math.max(t.x0-x,0,x-t.x1),Math.max(t.z0-z,0,z-t.z1));if(d>band[3])continue;let lod=d<band[0]?0:d<band[1]?1:d<band[2]?2:3;const old=previous?.get(t.key);if(old&&d<band[old.lod]+[50,80,150,300][old.lod]&&lod>old.lod)lod=old.lod;result.push({tile:t,lod,d})}return result.sort((a,b)=>a.d-b.d)
  }
- const api={active:false,contains,height,surface,distance,routeDistance,nearestIndex,course,lake,radius,tiles,grid,geometry,samples,ribbons,markers,renderNav,decor,selected,attachSteps,attachFriction,friction,spawn,extent:{x0:X0,x1:X1,z0:Z0,z1:Z1},analytic,points,heading,offset,start,length};root.JoltWinter=api;
+ const api={active:false,contains,height,surface,distance,roadPacking,routeDistance,nearestIndex,course,lake,radius,tiles,grid,geometry,samples,ribbons,markers,renderNav,decor,selected,attachSteps,attachFriction,friction,spawn,extent:{x0:X0,x1:X1,z0:Z0,z1:Z1},analytic,points,heading,offset,start,length};root.JoltWinter=api;
 })(typeof window!=='undefined'?window:globalThis);

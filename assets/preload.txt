@@ -25,7 +25,7 @@ i:b:/sky/pz.jpg:80724:1
 i:b:/sky/px.jpg:79894:1
 i:b:/sky/nz.jpg:86193:1
 c:b:/com/badlogic/gdx/graphics/g3d/shaders/depth.vertex.glsl:2931:1
-c:b:/com/badlogic/gdx/graphics/g3d/shaders/default.fragment.glsl:22461:1
+c:b:/com/badlogic/gdx/graphics/g3d/shaders/default.fragment.glsl:22593:1
 c:b:/com/badlogic/gdx/graphics/g3d/shaders/depth.fragment.glsl:869:1
 c:b:/com/badlogic/gdx/utils/lsans-15.png:10270:1
 c:b:/com/badlogic/gdx/graphics/g3d/shaders/default.vertex.glsl:9214:1
