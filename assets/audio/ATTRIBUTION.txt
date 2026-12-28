@@ -1,0 +1,17 @@
+Engine-low and engine-high: domasx2, Racing car engine sound loops, OpenGameArt, CC0 1.0; loops 0 and 3, adjusted volume and crossfade.
+https://opengameart.org/content/racing-car-engine-sound-loops
+https://creativecommons.org/publicdomain/zero/1.0/
+Tire: audible-edge (Tom Haigh), loop edited by qubodup, Car tire squeal skid loop, CC BY 3.0; resampled, equalized and level-adjusted.
+https://opengameart.org/content/car-tire-squeal-skid-loop
+https://creativecommons.org/licenses/by/3.0/
+Road: original procedural sound.
+
+Ferrari engine recordings, derived from Wikimedia Commons recordings by Edvvc:
+Ferrari 458 Italia https://commons.wikimedia.org/wiki/File:Ferrari_458_Italia.ogg
+Ferrari F430 (2010) https://commons.wikimedia.org/wiki/File:Ferrari_F430_(2010).ogg
+Original conversion into seamless RPM loops by ssabeeth (V8 Engine Explorer), https://github.com/ssabeeth/v8-engine-explorer/blob/main/src/42_samples.js
+The four Ferrari RPM loop adaptations (mono downmix and gain) are licensed CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+Ferrari idle (model not verified): jtvdb, Freesound, CC0 https://freesound.org/people/jtvdb/sounds/857147/ ; public preview trimmed and looped.
+Gear shift/overrun transients: original procedural sound design.
+
+cinematic-impact.wav: mixed from CC0 Freesound effects: Explosion by qubodup https://freesound.org/people/qubodup/sounds/442958/ and explosion.wav by opensystem https://freesound.org/people/opensystem/sounds/333692/. Trimmed and mixed for game.

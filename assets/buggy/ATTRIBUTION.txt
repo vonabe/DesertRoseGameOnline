@@ -1,0 +1,5 @@
+Dune Buggy v1 LOD0 by tevy, CC0 1.0 Universal.
+Source page: https://tevy.dev/models/dune-buggy
+Source GLB: https://tevy.dev/models/dune-buggy/v1/lod0.glb
+License: https://creativecommons.org/publicdomain/zero/1.0/
+Conversion: meshoptimizer decompression, Basis Universal KTX2 to JPEG, body and wheels exported as LibGDX G3DJ files. Original geometry, base color and UVs preserved. PBR normal/roughness maps not included in G3DJ output.

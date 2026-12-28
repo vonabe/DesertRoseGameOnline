@@ -1,0 +1,51 @@
+name: Deploy static game to GitHub Pages
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Prepare static site and music index
+        run: |
+          set -euo pipefail
+          mkdir _site
+          cp index.html app.js credits.html _site/
+          cp -a assets scripts music _site/
+          touch _site/.nojekyll
+          # Original audio files stay intact. If ffmpeg is already present,
+          # the playlist generator also measures a matching playback gain.
+          python3 tools/generate-playlist.py _site --normalize
+          test ! -e _site/assets/network/qa-local.js
+          test -z "$(find _site/assets/music -type f ! -name radio.js -print)"
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

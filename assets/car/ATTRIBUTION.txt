@@ -1,0 +1,9 @@
+Sports Car by Quaternius, CC0 1.0, downloaded from Poly Pizza.
+https://poly.pizza/m/1mkmFkAz5v
+Converted GLB to LibGDX G3DJ, adjusted scale, paint and wheel geometry for physics.
+Ferrari 458 Italia visual model by vicent091036, CC BY 4.0, distributed with Three.js materials-car example.
+https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6
+https://github.com/mrdoob/three.js/issues/23089
+https://creativecommons.org/licenses/by/4.0/
+Changes: Draco decompression, mesh decimation, material adjustment, separate wheel meshes, world and physics scale conversion.
+Ferrari trademarks belong to their owners. Unofficial simulation prototype.

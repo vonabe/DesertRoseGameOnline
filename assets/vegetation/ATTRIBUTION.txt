@@ -1,0 +1,9 @@
+All used foliage assets by tevy, CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+Umbrella Acacia: https://tevy.dev/models/umbrella-acacia
+Olive Tree: https://tevy.dev/models/olive-tree
+Savanna Thornbush: https://tevy.dev/models/savanna-thornbush
+Savanna Grass Patch: https://tevy.dev/models/savanna-grass-patch
+Original v1 GLBs: https://tevy.dev/models/<asset-name>/v1/lod{0,1,2}.glb
+Converted GLB meshes to G3DJ; diffuse albedo and alpha retained. Normal/roughness omitted, duplicated reverse winding for MASK materials for compatibility.
+
+Saguaro cactus: original procedural geometry and texture created for Jolt Drive Lab.

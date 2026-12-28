@@ -1,0 +1,46 @@
+:root{--ink:#f4f4f1;--muted:#a9b5b9;--panel:#162128;--edge:#425159;--accent:#f4b655}
+#jolt-lobby{position:fixed;inset:0;z-index:95;display:grid;place-items:center;overflow:auto;background:radial-gradient(ellipse at 75% 20%,#74503635,transparent 58%),linear-gradient(115deg,#10171be8,#111b22f0);font:16px/1.45 system-ui,sans-serif;color:var(--ink);box-sizing:border-box;padding:28px}
+#jolt-lobby[hidden]{display:none}
+#jolt-lobby *{box-sizing:border-box}
+#jolt-lobby .shell{width:min(920px,100%);margin:auto}
+#jolt-lobby .brand{display:flex;align-items:center;justify-content:space-between;margin-bottom:26px;gap:12px;color:#dfc5a0;font-weight:800;letter-spacing:.14em;font-size:13px;text-transform:uppercase}
+#jolt-lobby .brand small{font-weight:550;letter-spacing:.05em;color:#9da9af}
+#jolt-lobby h1{font-size:clamp(34px,6vw,64px);line-height:1.04;letter-spacing:-.05em;margin:0 0 12px;font-weight:850}
+#jolt-lobby h2{font-size:24px;line-height:1.2;margin:0 0 16px;letter-spacing:-.02em}
+#jolt-lobby p{margin:0 0 18px;color:var(--muted)}
+#jolt-lobby .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:30px}
+#jolt-lobby .mode{height:210px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:28px;background:linear-gradient(155deg,#33454e,#16252e);border:1px solid #53656e;border-radius:12px;text-align:left;overflow:hidden;position:relative}
+#jolt-lobby .mode:nth-child(2){background:linear-gradient(155deg,#594327,#25292a);border-color:#9c7951}
+#jolt-lobby .mode strong{font-size:24px;letter-spacing:-.03em}
+#jolt-lobby .mode span{font-size:15px;color:#bdc5c6;margin-top:4px;font-weight:400}
+#jolt-lobby .mode .tag{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#f4b655;margin-bottom:auto;font-weight:750}
+#jolt-lobby button,#jolt-lobby select,#jolt-lobby textarea{font:inherit;color:var(--ink);border:1px solid var(--edge);background:#25343b;border-radius:8px;padding:12px 16px;min-height:44px}
+#jolt-lobby button{cursor:pointer;font-weight:680;transition:background .15s,border .15s}
+#jolt-lobby button:hover,#jolt-lobby button:focus-visible,#jolt-lobby select:focus-visible,#jolt-lobby textarea:focus-visible{outline:2px solid #e8ad61;outline-offset:2px;background:#3a4b50}
+#jolt-lobby button:disabled{opacity:.42;cursor:not-allowed}
+#jolt-lobby .primary{background:#e8ad61;color:#171c1e;border-color:#e8ad61;font-weight:800}
+#jolt-lobby .primary:hover,#jolt-lobby .primary:focus-visible{background:#ffd096}
+#jolt-lobby .room{display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,.86fr);gap:18px;margin-top:22px}
+#jolt-lobby .panel{border:1px solid #45535c;background:#19262de6;padding:22px;border-radius:12px}
+#jolt-lobby .form{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#jolt-lobby label{display:grid;gap:5px;font-size:14px;color:#c5d0d2;font-weight:620}
+#jolt-lobby select{width:100%;min-width:0;padding:10px;font-weight:600}
+#jolt-lobby .wide{grid-column:1/-1}
+#jolt-lobby .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:21px}
+#jolt-lobby .actions .primary{flex:1}
+#jolt-lobby .notice{font-size:14px;background:#172024;padding:12px;border:1px solid #3c4c51;border-radius:8px;color:#b8c5c8;white-space:pre-wrap;overflow-wrap:anywhere}
+#jolt-lobby .connection{font-size:14px;color:#ffcd86;margin:10px 0}
+#jolt-lobby textarea{width:100%;resize:vertical;min-height:94px;font:12px/1.4 ui-monospace,monospace;overflow-wrap:anywhere;margin-top:10px;display:block}
+#jolt-lobby .netbuttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#jolt-lobby .netbuttons button{padding:9px 12px;font-size:14px}
+#jolt-lobby .narrow{max-width:530px;margin:auto}
+#jolt-lobby .narrow .actions{flex-direction:column}
+#jolt-menu-btn{position:fixed;left:15px;top:14px;z-index:8;background:#18272de8;border:1px solid #c0d0d044;border-radius:9px;padding:10px 17px;color:#f1f3f4;font:700 14px system-ui;cursor:pointer}
+#jolt-online-hud{position:fixed;right:13px;top:14px;z-index:7;color:white;font:600 14px/1.6 system-ui;background:#17282ee6;border:1px solid #51656c;border-radius:8px;padding:10px 15px;min-width:165px;white-space:pre-line;pointer-events:none}
+#jolt-online-hud[hidden]{display:none}
+body.jolt-clean nav[aria-label="Выбор трассы"],body.jolt-clean nav[aria-label="Выбор автомобиля"],body.jolt-clean #race-panel>button,body.jolt-clean #race-panel>select,body.jolt-clean #jolt-native-mode,body.jolt-clean #jolt-live-status,body.jolt-clean #powertrain-open,body.jolt-clean #jolt-radio,body.jolt-clean #jolt-volume,body.jolt-clean #jolt-debug,body.jolt-clean #jolt-gamepad,body.jolt-clean a[href="credits.html"],body.jolt-clean #jolt-restore,body.jolt-clean #jolt-recovery{display:none!important}
+body.jolt-clean #race-panel{top:14px!important;right:13px}
+body.jolt-clean.jolt-online #race-panel{display:none!important}
+body.jolt-clean #nitro-meter{top:auto!important;bottom:30px!important;left:15px}
+body.jolt-clean.jolt-show-settings #jolt-radio,body.jolt-clean.jolt-show-settings #jolt-volume,body.jolt-clean.jolt-show-settings #jolt-live-status,body.jolt-clean.jolt-show-settings #jolt-debug,body.jolt-clean.jolt-show-settings #powertrain-open,body.jolt-clean.jolt-show-settings #jolt-gamepad{display:block!important}
+@media(max-width:680px){#jolt-lobby{padding:16px;place-items:start center}#jolt-lobby .choices,#jolt-lobby .room{grid-template-columns:1fr}#jolt-lobby .mode{height:150px;padding:20px}#jolt-lobby .panel{padding:16px}#jolt-lobby .brand{margin-bottom:20px}#jolt-lobby .actions{margin-top:16px}#jolt-lobby .form{grid-template-columns:1fr}}
