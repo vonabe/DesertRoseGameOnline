@@ -50,6 +50,27 @@
  for(let pass=0;pass<4;pass++){for(let i=0;i<N;i++)grade[i]=Math.min(grade[i],grade[index(i-1)]+.075*spacing);for(let i=N-1;i>=0;i--)grade[i]=Math.min(grade[i],grade[index(i+1)]+.075*spacing)}
  // Smooth slope crests after enforcing the grade limit (limit passes create kinks).
  for(let pass=0;pass<14;pass++){const prior=grade;grade=prior.map((y,i)=>(prior[index(i-2)]+2*prior[index(i-1)]+4*y+2*prior[index(i+1)]+prior[index(i+2)])/10)}
+ // Deliberate rounded rally crests: selected in open, dry, nearly straight
+ // stretches and well away from timed gates. Shared by visual + physical mesh.
+ const jumps=[],jumpSegments=new Int16Array(N);jumpSegments.fill(-1);
+ const gateCount=Math.max(32,Math.ceil(length/445)),gateSpace=N/gateCount;
+ for(let target=650;target<length-550;target+=1950){
+   let best=null,score=Infinity;
+   for(let delta=-29;delta<=29;delta++){
+     const rel=Math.round(target/spacing)+delta,i=index(start+rel);
+     const gateGap=Math.abs(rel-Math.round(rel/gateSpace)*gateSpace)*spacing;
+     if(gateGap<68||radius(...points[i])<1.38)continue;
+     const a=heading(i-4),b=heading(i+4),turn=Math.abs(Math.atan2(a[0]*b[1]-a[1]*b[0],a[0]*b[0]+a[1]*b[1]));
+     const slope=Math.abs(grade[index(i+4)]-grade[index(i-4)])/(8*spacing);
+     if(turn>.26||slope>.065)continue;
+     const value=turn*3+slope*12+Math.abs(delta)*.024;
+     if(value<score){score=value;best={index:i,meters:rel*spacing,half:16+(jumps.length%3)*1.5,height:1.55+(jumps.length%3)*.18};}
+   }
+   if(!best)continue;
+   const n=jumps.length;jumps.push(best);const reach=Math.ceil(best.half/spacing)+1;
+   for(let j=-reach;j<=reach;j++)jumpSegments[index(best.index+j)]=n;
+ }
+ function jumpOffset(segment,t){const n=jumpSegments[segment];if(n<0)return 0;const j=jumps[n],d=((segment-j.index+N*2+Math.floor(N/2))%N-Math.floor(N/2)+t)*spacing;if(Math.abs(d)>=j.half)return 0;return j.height*(.5+.5*Math.cos(Math.PI*d/j.half));}
  const buckets=new Map(),wideBuckets=new Map(),key=(ix,iz)=>ix+':'+iz,bin=(v,origin)=>Math.floor((v-origin)/TILE);
  for(let i=0;i<N;i++){const a=points[i],b=points[index(i+1)];for(let iz=bin(Math.min(a[1],b[1])-110,Z0);iz<=bin(Math.max(a[1],b[1])+110,Z0);iz++)for(let ix=bin(Math.min(a[0],b[0])-110,X0);ix<=bin(Math.max(a[0],b[0])+110,X0);ix++){const k=key(ix,iz);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(i)}}
  // Broader spatial index keeps forest sampling and off-route recovery linear.
@@ -84,7 +105,7 @@
       // 2m pyramid bumps. Same across the road width, calm on lake approaches.
       const wave=(.20+.13*Math.sin(phase*29)) * Math.sin(phase*487)+.085*Math.sin(phase*691+.45);
       const undulation=wave*smooth(1.09,1.30,radius(x,z));
-      y=mix(road+crown+undulation,y,smooth(11.5,85,n.distance));
+      y=mix(road+crown+undulation+jumpOffset(n.segment,n.t),y,smooth(11.5,85,n.distance));
    }
    return mix(lake.y,y,smooth(1.0,1.16,radius(x,z)));
  }
@@ -191,5 +212,5 @@
    const band=quality>=2?[270,465,1080,3900]:quality===1?[270,555,1330,4150]:[270,650,1550,4300],result=[];
    for(const t of tiles){const d=Math.hypot(Math.max(t.x0-x,0,x-t.x1),Math.max(t.z0-z,0,z-t.z1));if(d>band[3])continue;let lod=d<band[0]?0:d<band[1]?1:d<band[2]?2:3;const old=previous?.get(t.key);if(old&&d<band[old.lod]+[50,80,150,300][old.lod]&&lod>old.lod)lod=old.lod;if(t.step===2&&d>(old?.lod===0?145:110))lod=Math.min(3,Math.max(1,d<band[1]?1:d<band[2]?3:3));result.push({tile:t,lod,d})}return result.sort((a,b)=>a.d-b.d)
  }
- const api={active:false,contains,height,surface,distance,roadPacking,roadVisual,routeDistance,nearestIndex,course,lake,radius,tiles,grid,geometry,samples,ribbons,markers,renderNav,navProject,decor,selected,attachSteps,attachFriction,friction,grip,spawn,extent:{x0:X0,x1:X1,z0:Z0,z1:Z1},analytic,points,heading,offset,start,length};root.JoltWinter=api;
+ const api={active:false,contains,height,surface,distance,jumps,roadPacking,roadVisual,routeDistance,nearestIndex,course,lake,radius,tiles,grid,geometry,samples,ribbons,markers,renderNav,navProject,decor,selected,attachSteps,attachFriction,friction,grip,spawn,extent:{x0:X0,x1:X1,z0:Z0,z1:Z1},analytic,points,heading,offset,start,length};root.JoltWinter=api;
 })(typeof window!=='undefined'?window:globalThis);
