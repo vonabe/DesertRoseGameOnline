@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "tracks": [
+    {
+      "file": "dragula.mp3",
+      "name": "Rob Zombie — Dragula",
+      "gain": 0.662217
+    },
+    {
+      "file": "spiders.mp3",
+      "name": "System of a Down — Spiders",
+      "gain": 0.399485
+    },
+    {
+      "file": "user-track-03.mp3",
+      "name": "Трек 3",
+      "gain": 0.755962
+    },
+    {
+      "file": "demon-speeding.mp3",
+      "name": "Rob Zombie — Demon Speeding",
+      "gain": 0.39355
+    },
+    {
+      "file": "decadence.mp3",
+      "name": "Disturbed — Decadence",
+      "gain": 0.582103
+    },
+    {
+      "file": "desert-rose.mp3",
+      "name": "Sting feat. Cheb Mami — Desert Rose",
+      "gain": 0.531496
+    },
+    {
+      "file": "twisted-transistor.mp3",
+      "name": "Korn — Twisted Transistor",
+      "gain": 0.350752
+    },
+    {
+      "file": "static-x-skinnyman.mp3",
+      "name": "Static-X — Skinnyman",
+      "gain": 0.41639
+    },
+    {
+      "file": "breaking-benjamin-here-we-are.mp3",
+      "name": "Breaking Benjamin — Here We Are",
+      "gain": 0.414
+    },
+    {
+      "file": "breaking-benjamin-blow-me-away.mp3",
+      "name": "Breaking Benjamin — Blow Me Away",
+      "gain": 0.398566
+    },
+    {
+      "file": "nickelback-burn-it-to-the-ground.mp3",
+      "name": "Nickelback — Burn It to the Ground",
+      "gain": 0.497164
+    },
+    {
+      "file": "breaking-benjamin-diary-of-jane.mp3",
+      "name": "Breaking Benjamin — The Diary of Jane",
+      "gain": 0.364334
+    }
+  ]
+}
