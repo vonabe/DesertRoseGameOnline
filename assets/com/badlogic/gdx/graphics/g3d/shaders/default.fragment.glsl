@@ -271,19 +271,38 @@ void main() {
       #endif
       winterSnow=max(fresh,packedSnow);
       winterIce=1.-step(.015,distance(u_diffuseColor.rgb,vec3(.36,.58,.73)));
+      float roadside=100.,routeMask=0.;
+      #ifdef colorFlag
+        roadside=(v_color.g-.5)*44.;
+        routeMask=v_color.b;
+      #endif
       if(winterSnow>.5){
         float macro=groundNoise(p*.027)*.55+groundNoise(p*.128)*.45;
         float drift=groundNoise(p*.32)*.65+groundNoise(p*1.7)*.35;
-        float grains=groundNoise(p*18.)*.68+groundNoise(p*37.)*.32;
-        vec3 clean=mix(vec3(.80,.86,.93),vec3(.98,.985,.995),macro);
-        // Drifts are pale blue in hollows, snow-covered granite on steep faces.
-        float rock=(1.-smoothstep(.35,.68,v_normal.y))*smoothstep(.30,.72,macro);
-        vec3 stone=mix(vec3(.33,.37,.45),vec3(.59,.62,.65),groundNoise(p*.21));
+        float grains=.5;
+        if(nearDetail>.001)grains=groundNoise(p*18.)*.68+groundNoise(p*37.)*.32;
+        // Wind-brushed, subtly uneven snow with frosty blue shadows and
+        // rocky/moss-brown flecks exposed on wind-scoured slopes and low meadows.
+        float wind=groundNoise(vec2(p.x*.21+p.y*.055,p.y*.046));
+        float thaw=groundNoise(p*.012)*.63+macro*.37;
+        vec3 clean=mix(vec3(.66,.75,.84),vec3(.99,.98,.955),smoothstep(.10,.86,macro));
+        clean*=.88+.16*wind+.10*drift+.08*grains*nearDetail;
+        float rock=(1.-smoothstep(.42,.77,v_normal.y))*smoothstep(.26,.65,macro);
+        float exposed=smoothstep(.70,.90,thaw)*smoothstep(.44,.72,drift)*(1.-smoothstep(135.,240.,v_sceneWorld.y))*.74;
+        vec3 stone=mix(vec3(.32,.33,.32),vec3(.55,.53,.49),groundNoise(p*.21));
         stone*=.86+.12*sin(v_sceneWorld.y*.43+4.*groundNoise(p*.10));
-        clean=mix(clean,stone,rock*.85*fresh);
-        clean*=.94+.08*drift+.04*grains*nearDetail;
-        vec3 pressed=mix(vec3(.38,.43,.48),vec3(.59,.65,.71),macro);
-        pressed*=.89+.10*drift+.11*grains*nearDetail;
+        clean=mix(clean,stone,max(rock*.90,exposed)*(1.-packedSnow));
+        // Two pairs of worn tyre lines follow the actual curved road;
+        // irregular powder between them, with snow blowing in from the sides.
+        float d=abs(roadside),jitter=(wind-.5)*.24;
+        float tyre=1.-smoothstep(.30,.73,min(abs(d-1.10-jitter),abs(d-3.36+jitter)));
+        tyre*=routeMask*(1.-smoothstep(65.,220.,v_sceneDepth));
+        float powder=smoothstep(.35,.68,macro*.48+drift*.52);
+        float shoulder=smoothstep(5.2,9.0,d+(wind-.5)*1.3)*routeMask;
+        vec3 dark=mix(vec3(.33,.37,.40),vec3(.52,.55,.57),macro);
+        dark*=.90+.13*drift+.18*grains*nearDetail;
+        vec3 frostColor=mix(vec3(.57,.65,.71),vec3(.85,.89,.92),macro);
+        vec3 pressed=mix(dark,frostColor,clamp(.29+.48*powder+.26*shoulder-.47*tyre,0.,1.));
         diffuse.rgb=mix(clean,pressed,packedSnow);
       }else if(winterIce>.5){
         highp vec2 lake=(p-vec2(-5850.,1350.))/vec2(1050.,1600.);
@@ -299,7 +318,8 @@ void main() {
         }
         blue=mix(blue,vec3(.76,.88,.92),fissure*.53);
         float frost=smoothstep(.60,.81,groundNoise(p*.22)*.65+groundNoise(p*.045)*.35);
-        diffuse.rgb=mix(blue,vec3(.84,.90,.96),max(frost*.47,edge*.90));
+        float scuffed=routeMask*(1.-smoothstep(5.,10.,abs(roadside)))*(.23+.30*frost);
+        diffuse.rgb=mix(blue,vec3(.84,.90,.96),max(max(frost*.47,edge*.90),scuffed));
       }
     }
     if(p.x>1500.0 && distance(diffuse.rgb,vec3(.71,.49,.28))<.035){

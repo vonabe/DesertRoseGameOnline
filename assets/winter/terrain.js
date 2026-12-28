@@ -52,6 +52,13 @@
  function distance(x,z){return nearest(x,z,true).distance}
  // A continuous packing mask sampled at terrain vertices. Never overlay a second road plane.
  function roadPacking(x,z){return surface(x,z)==='ice'?0:1-smooth(7.5,12.0,nearest(x,z).distance)}
+ // Per-vertex visual-only route coordinates. Signed distance allows fine
+ // sub-grid tyre tracks in the fragment shader even on the 2m native mesh.
+ function roadVisual(x,z){
+   const n=nearest(x,z);if(!Number.isFinite(n.distance)||n.distance>=22)return [1,.5,0];
+   const a=points[n.segment],b=points[index(n.segment+1)],dx=b[0]-a[0],dz=b[1]-a[1],side=Math.sign(dx*(z-a[1])-dz*(x-a[0]))*n.distance;
+   return [surface(x,z)==='ice'?1:smooth(7.5,12,n.distance),clamp(.5+side/44,0,1),1-smooth(12,21,n.distance)];
+ }
  function routeDistance(x,z){const b=key(bin(x,X0),bin(z,Z0));return wideBuckets.has(b)?nearest(x,z,true).distance:10000}
  function nearestIndex(x,z){return nearest(x,z,true).index}
  function analytic(x,z){
@@ -162,5 +169,5 @@
    const band=quality>=2?[270,465,1080,3900]:quality===1?[270,555,1330,4150]:[270,650,1550,4300],result=[];
    for(const t of tiles){const d=Math.hypot(Math.max(t.x0-x,0,x-t.x1),Math.max(t.z0-z,0,z-t.z1));if(d>band[3])continue;let lod=d<band[0]?0:d<band[1]?1:d<band[2]?2:3;const old=previous?.get(t.key);if(old&&d<band[old.lod]+[50,80,150,300][old.lod]&&lod>old.lod)lod=old.lod;if(t.step===2&&d>(old?.lod===0?145:110))lod=Math.min(3,Math.max(1,d<band[1]?1:d<band[2]?3:3));result.push({tile:t,lod,d})}return result.sort((a,b)=>a.d-b.d)
  }
- const api={active:false,contains,height,surface,distance,roadPacking,routeDistance,nearestIndex,course,lake,radius,tiles,grid,geometry,samples,ribbons,markers,renderNav,decor,selected,attachSteps,attachFriction,friction,grip,spawn,extent:{x0:X0,x1:X1,z0:Z0,z1:Z1},analytic,points,heading,offset,start,length};root.JoltWinter=api;
+ const api={active:false,contains,height,surface,distance,roadPacking,roadVisual,routeDistance,nearestIndex,course,lake,radius,tiles,grid,geometry,samples,ribbons,markers,renderNav,decor,selected,attachSteps,attachFriction,friction,grip,spawn,extent:{x0:X0,x1:X1,z0:Z0,z1:Z1},analytic,points,heading,offset,start,length};root.JoltWinter=api;
 })(typeof window!=='undefined'?window:globalThis);
