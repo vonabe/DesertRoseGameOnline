@@ -100,13 +100,13 @@
  const flare=document.createElement('div');flare.style='position:fixed;inset:0;pointer-events:none;z-index:2;display:none';document.body.append(flare);
  function glare(x,y,visibility){if(!active||visibility<=.015){flare.style.display='none';return}flare.style.display='block';flare.style.background='radial-gradient(circle at '+x+'% '+y+'%,rgba(255,244,197,'+(.34*visibility)+') 0%,rgba(255,210,140,'+(.16*visibility)+') 7%,rgba(255,190,115,'+(.06*visibility)+') 23%,transparent 55%),radial-gradient(circle at '+(100-x)+'% '+(100-y)+'%,rgba(130,210,240,'+(.035*visibility)+'),transparent 12%)'}const canvas=ui.querySelector('canvas'),g=canvas.getContext('2d');
  let last=0,start=0,penalty=0,warning='',until=0,final=0,active=false,lastFrame=0;
- let courseCursor=2,lap=1;
+ let courseCursor=2,lap=1,missed=false;
  function spawn(index=last?checkpoints[last-1]+2:2){
   index=courseIndex(index);const p=offset(index,0,1.08),d=heading(index);
   return{x:p[0],z:p[2],y:p[1],yaw:Math.atan2(d[0],d[1]),index}
  }
- function begin(){last=0;lap=1;courseCursor=2;start=performance.now();penalty=0;warning='';until=0;final=0;active=true;ui.style.display='block';return spawn(2)}
- function leave(){active=false;ui.style.display='none';flare.style.display='none'}
+ function begin(){last=0;lap=1;missed=false;window.JoltRace?.missedCheckpoint?.(0);courseCursor=2;start=performance.now();penalty=0;warning='';until=0;final=0;active=true;ui.style.display='block';return spawn(2)}
+ function leave(){active=false;missed=false;window.JoltRace?.missedCheckpoint?.(0);ui.style.display='none';flare.style.display='none'}
  function respawn(reason){warning=reason;until=performance.now()+3500;penalty+=5;const p=spawn();courseCursor=p.index;return p}
  function restore(){if(final)return null;warning='Возврат на маршрут · +5 сек.';until=performance.now()+3500;penalty+=5;
    // Back up a few metres along the same leg, without losing checked waypoints.
@@ -121,7 +121,7 @@
   const isArch=[2780,6850,10060].includes(tz)&&idx<1201;
   const hh=heading(idx),along=(x-tx)*hh[0]+(z-tz)*hh[1];
   if(range<(isArch?11:34)&&(last!==total-1||along>=0)){
-    last++;window.JoltRace?.checkpointSound?.();warning='Чекпоинт '+last+' пройден';until=now+2300;
+    last++;missed=false;window.JoltRace?.missedCheckpoint?.(0);window.JoltRace?.checkpointSound?.();warning='Чекпоинт '+last+' пройден';until=now+2300;
     if(last===total){final=1;warning='ФИНИШ!';until=Infinity;courseCursor=N-1;
       const seconds=(window.JoltRace?.context()?.time??((now-start)/1000))+penalty;
       ui.querySelector('#desert-stage').textContent=total+' / '+total+' · ФИНИШ';
@@ -131,6 +131,7 @@
     }
   }else{
     const h=heading(idx),passed=(x-tx)*h[0]+(z-tz)*h[1];
+    if(passed>38&&courseCursor>idx+3)missed=true;if(missed)window.JoltRace?.missedCheckpoint?.(next,range);
     if((passed>115&&range<350)||best>380*380||!contains(x,z))return respawn('Маршрут пропущен · +5 сек.');
   }
   if(now-lastFrame<83)return null;lastFrame=now;

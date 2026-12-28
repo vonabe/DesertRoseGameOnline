@@ -6,6 +6,15 @@
  let path=JoltTerrain,pts=path.points,N=pts.length,startIndex=path.start,open=false; const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),angle=a=>Math.atan2(Math.sin(a),Math.cos(a));
  let ctx=null,requested=false,lastUi=0;
  const trackHUD=document.createElement('div');trackHUD.id='jolt-track-checkpoints';trackHUD.setAttribute('aria-live','off');trackHUD.style="position:fixed;top:15px;left:50%;transform:translateX(-50%);z-index:6;display:none;padding:8px 18px;border:1px solid #ffffff38;border-radius:8px;background:#162129d9;color:#f2f5f6;font:600 13px system-ui;text-align:center;pointer-events:none;white-space:nowrap";document.body.append(trackHUD);
+ const missedHUD=document.createElement('div');missedHUD.id='jolt-checkpoint-missed';missedHUD.setAttribute('role','status');missedHUD.setAttribute('aria-live','polite');missedHUD.style="position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:9;display:none;width:max-content;max-width:92vw;padding:10px 20px;border:1px solid #ffc16b;border-radius:9px;background:#402817ed;color:#ffe4b4;font:700 clamp(13px,1.35vw,17px) system-ui;text-align:center;pointer-events:none;box-shadow:0 6px 25px #0007";document.body.append(missedHUD);
+ function missedCheckpoint(number,distance=0){if(!ctx)return;ctx.checkpointMissed=number||0;ctx.missedDistance=Math.max(0,Math.round(distance));}
+ function missedHud(c){
+   const on=!!c?.checkpointMissed&&c.playerFinish===null&&c.countdown<=0&&(!window.JoltLobby||window.JoltLobby.screen?.()==='play');
+   missedHUD.style.display=on?'block':'none';
+   const label=on?'⚠ ЧЕКПОИНТ '+c.checkpointMissed+' ПРОПУЩЕН · Вернитесь назад'+(c.missedDistance?' ('+c.missedDistance+' м)':''):'';
+   if(missedHUD.textContent!==label)missedHUD.textContent=label;
+   document.documentElement.dataset.joltMissedCheckpoint=on?String(c.checkpointMissed):'';
+ }
  let gateOffsets=[];
  // Ordered gates cover the entire loop. Start/finish is the last gate of each lap.
  // Use centerline samples, with a maximum 9 m half-width (the edge of the safety fence).
@@ -21,7 +30,7 @@
    const pos=i===null?null:pts[i],gate=i===null?null:{index:i,x:pos[0],z:pos[1],heading:path.heading(i),finish:(passed+1)%gateOffsets.length===0,last:passed+1===all};
    return {lap,laps,checkpoint,total:gateOffsets.length,finished:done,target:gate,percent:Math.max(0,Math.min(100,100*c.progress/(N*laps)))};
  }
- function trackResetState(state,progress=state.progress||0){state.trackCursor=progress;state.checkpointsPassed=0;state.trackPrev=null;state.restoreNeeded=false;state.trackOff=0;state.trackMiss=0;}
+ function trackResetState(state,progress=state.progress||0){state.trackCursor=progress;state.checkpointsPassed=0;state.trackPrev=null;state.restoreNeeded=false;state.trackOff=0;state.trackMiss=0;state.checkpointMissed=0;state.missedDistance=0;}
  function trackRecovery(state,rewind=0){if(!gateOffsets.length)return state.index;const passed=state.checkpointsPassed||0,lo=passed?gateAt(passed-1):Math.min(0,state.trackCursor||0),hi=gateAt(passed)-2,cursor=clamp((state.trackCursor??state.progress??0)-rewind,lo,Math.max(lo,hi));return indexAt(startIndex+cursor);}
  function trackRecovered(state,index){
    if(!state||!gateOffsets.length)return;
@@ -55,11 +64,13 @@
        }
      }
      if(crossed){state.checkpointsPassed=passed+1;state.trackMiss=0;
-       if(state===c){if(c.winter){state.trackCursor=next;state.index=idx;}c.gateFlashUntil=c.time+1.45;checkpointSound();}}
+       if(state===c){missedCheckpoint(0);if(c.winter){state.trackCursor=next;state.index=idx;}c.gateFlashUntil=c.time+1.45;checkpointSound();}}
    }
    const done=state.checkpointsPassed>=total,newPassed=state.checkpointsPassed||0,newLast=newPassed?gateAt(newPassed-1):last,newNext=done?N*totalLaps(c):gateAt(newPassed);
    state.progress=done?N*totalLaps(c):clamp(state.trackCursor,newLast,newNext-1);
    state.trackOff=p.off>(c.winter?65:18)?state.trackOff+dt:0;state.trackMiss=cursor>newNext+5&&!done?state.trackMiss+dt:0;
+   // Race navigation warning only; never alters player physics or progress.
+   if(state===c&&c.countdown<=0&&!done){if(state.trackMiss>.15)state.checkpointMissed=newPassed%gateOffsets.length+1;if(state.checkpointMissed){const target=pts[indexAt(startIndex+newNext)];state.missedDistance=Math.round(Math.hypot(p.x-target[0],p.z-target[1]));}}
    // Human drivers may explore the entire winter map. Missing a gate does not
    // advance progress or force a reset; bots and mountain racing keep recovery.
    if(c.winter&&state===c)state.restoreNeeded=false;
@@ -138,7 +149,7 @@
    return {body,vehicle,controller,terrainFriction,vs,cs,wa,wheels,k,lane,passLane:lane,index:indexAt(idx),progress:idx-startIndex,steer:0,gas:0,brake:1,stuck:0,recovery:0,finish:null,peak:0,prevX:point[0],prevZ:point[2]};
  }
  function stop(){requested=false;window.JoltRadio?.setCountdown(false);lights.style.display="none";lastCount=null;
-   results.style.display="none";info.style.display='none';trackHUD.style.display="none";if(!ctx)return;const c=ctx;ctx=null;
+   results.style.display="none";info.style.display='none';trackHUD.style.display="none";missedHud(null);if(!ctx)return;const c=ctx;ctx=null;
    for(const a of c.cars){try{c.system.RemoveStepListener__1(a.vehicle);c.system.RemoveConstraint(a.vehicle);if(a.terrainFriction)c.jolt.destroy(a.terrainFriction);a.vehicle.Release();const id=a.body.GetID();c.bi.RemoveBody(id);c.bi.DestroyBody(id);}catch(e){console.warn('Race cleanup',e)}}
    try{c.jolt.destroy(c.right);c.jolt.destroy(c.up);c.jolt.destroy(c.forward);c.jolt.destroy(c.force);}catch(e){}
    info.style.display='none';button.textContent='Гонка · '+botCount+' соперников';
@@ -318,7 +329,7 @@
        }}
      }
    }
-   if(c.time-lastUi>.15||c.countdown>0&&c.tick%16===0){lastUi=c.time;trackHud(c);if(c.playerFinish!==null)renderResults(c);const rank=c.finishRank||leaderOrder(c).findIndex(a=>a.id==='player')+1;
+   if(c.time-lastUi>.15||c.countdown>0&&c.tick%16===0){lastUi=c.time;trackHud(c);missedHud(c);if(c.playerFinish!==null)renderResults(c);const rank=c.finishRank||leaderOrder(c).findIndex(a=>a.id==='player')+1;
      info.innerHTML=c.countdown>0?'<span style="font-size:25px">'+Math.ceil(c.countdown)+'</span> · Готовься':(c.playerFinish!==null?'ФИНИШ · '+rank+'/'+(c.cars.length+1):'Позиция '+rank+'/'+(c.cars.length+1)+' · '+(c.desert?'рейд':'круг '+(trackRaceInfo(c)?.lap||1)+'/'+totalLaps(c)))+'<div style="font-weight:400;margin-top:5px">'+Math.min(100,Math.max(0,Math.round(c.desert&&path.meters?path.meters(startIndex+c.progress)/path.raceLength*100:c.progress/(N*totalLaps(c))*100)))+'% · '+(c.playerFinish??c.time).toFixed(1)+' с</div>';
      if(c.time<(c.playerStumbleUntil||0))info.innerHTML+='<div style="color:#ffbb70;margin-top:8px;font-weight:700">УДАР · потеря скорости</div>';
      if(c.desert&&c.countdown<=0&&c.playerFinish===null){const meter=p=>path.meters?path.meters(clamp(startIndex+p,0,N-1)):p*10,player=meter(c.progress);const standings=[...c.cars].sort((a,b)=>b.progress-a.progress).map(a=>{const gap=Math.round(meter(a.progress)-player);return '<span style="color:'+['#7faaff','#ffe36a','#f7f4e8','#ff786a','#82dfa3','#d6a5ff','#7fe5e5'][a.k]+'">'+names[a.k]+'</span> '+(Math.abs(gap)<5?'рядом':Math.abs(gap)+' м '+(gap>0?'впереди':'позади'));}).join('<br>');info.innerHTML+='<div style="font-size:12px;margin-top:8px;line-height:1.55;border-top:1px solid #ffffff25;padding-top:5px">'+standings+'</div>';}
@@ -328,7 +339,7 @@
  function joltPointer(o){return o.ptr}
  function matrix(t){const a=[];for(let i=0;i<4;i++){const v=t.GetColumn4(i);for(let j=0;j<4;j++)a.push(v.GetComponent(j))}return a;}
  function transforms(){if(!ctx)return [];return ctx.cars.map(a=>({color:colors[a.k],body:matrix(a.body.GetWorldTransform()),wheels:[0,1,2,3].map(i=>matrix(a.vehicle.GetWheelWorldTransform(i,ctx.right,ctx.up)))}));}
- window.JoltRace={start,stop,checkpointSound,setOptions(o){botCount=Math.max(0,Math.min(7,Math.floor(Number(o.bots)||0)));if(skill[o.difficulty])difficulty.value=o.difficulty;lapCount=Math.max(1,Math.min(10,Math.floor(Number(o.laps)||1)));},sceneAnchor,scheduleSetback,request(){requested=true;results.style.display="none";},update,transforms,finishPlayer,active:()=>!!ctx,waiting:()=>!!ctx&&(ctx.countdown>0||ctx.playerFinish!==null),take(){const v=requested;requested=false;return v},route(track,desert=false){const visible=track||desert;panel.style.top=desert?'488px':'151px';button.style.display=visible?'block':'none';difficulty.style.display=visible?'block':'none';if(!visible&&ctx)stop();},trackRecoveryIndex:()=>ctx&&!ctx.desert?(ctx.playerFinish!==null?ctx.index:trackRecovery(ctx)):null,trackRecovered(index){if(ctx&&!ctx.desert&&ctx.playerFinish===null)trackRecovered(ctx,index);},needsRestore:()=>!!ctx&&!ctx.desert&&!!ctx.restoreNeeded,progressInfo:()=>trackRaceInfo(ctx),checkpointTarget:()=>trackRaceInfo(ctx)?.target||null,context:()=>ctx};
+ window.JoltRace={start,stop,checkpointSound,missedCheckpoint,setOptions(o){botCount=Math.max(0,Math.min(7,Math.floor(Number(o.bots)||0)));if(skill[o.difficulty])difficulty.value=o.difficulty;lapCount=Math.max(1,Math.min(10,Math.floor(Number(o.laps)||1)));},sceneAnchor,scheduleSetback,request(){requested=true;results.style.display="none";},update,transforms,finishPlayer,active:()=>!!ctx,waiting:()=>!!ctx&&(ctx.countdown>0||ctx.playerFinish!==null),take(){const v=requested;requested=false;return v},route(track,desert=false){const visible=track||desert;panel.style.top=desert?'488px':'151px';button.style.display=visible?'block':'none';difficulty.style.display=visible?'block':'none';if(!visible&&ctx)stop();},trackRecoveryIndex:()=>ctx&&!ctx.desert?(ctx.playerFinish!==null?ctx.index:trackRecovery(ctx)):null,trackRecovered(index){if(ctx&&!ctx.desert&&ctx.playerFinish===null)trackRecovered(ctx,index);},needsRestore:()=>!!ctx&&!ctx.desert&&!!ctx.restoreNeeded,progressInfo:()=>trackRaceInfo(ctx),checkpointTarget:()=>trackRaceInfo(ctx)?.target||null,context:()=>ctx};
 })();
 
 (()=>{if(window.JoltDev?.enabled===false||!new URLSearchParams(location.search).has('leader-event-test'))return;const b=document.createElement('button');b.textContent='Тест игрового препятствия';b.style='position:fixed;left:260px;top:125px;z-index:10;padding:10px;background:#ae762c;border:0;color:white;cursor:pointer';b.onclick=()=>window.JoltRace.scheduleSetback('test');document.body.append(b);})();
