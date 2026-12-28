@@ -148,14 +148,14 @@
    const terrainFriction=c.winter?window.JoltWinter.attachFriction(jolt,vehicle):c.desert&&window.JoltDesertLOD?.useHeightField?window.JoltDesertFriction.attach(jolt,vehicle):null;
    return {body,vehicle,controller,terrainFriction,vs,cs,wa,wheels,k,lane,passLane:lane,index:indexAt(idx),progress:idx-startIndex,steer:0,gas:0,brake:1,stuck:0,recovery:0,finish:null,peak:0,prevX:point[0],prevZ:point[2]};
  }
- function stop(){requested=false;window.JoltRadio?.setCountdown(false);lights.style.display="none";lastCount=null;
+ function stop(){requested=false;window.JoltBoostPads?.clear();window.JoltRadio?.setCountdown(false);lights.style.display="none";lastCount=null;
    results.style.display="none";info.style.display='none';trackHUD.style.display="none";missedHud(null);if(!ctx)return;const c=ctx;ctx=null;
    for(const a of c.cars){try{c.system.RemoveStepListener__1(a.vehicle);c.system.RemoveConstraint(a.vehicle);if(a.terrainFriction)c.jolt.destroy(a.terrainFriction);a.vehicle.Release();const id=a.body.GetID();c.bi.RemoveBody(id);c.bi.DestroyBody(id);}catch(e){console.warn('Race cleanup',e)}}
    try{c.jolt.destroy(c.right);c.jolt.destroy(c.up);c.jolt.destroy(c.forward);c.jolt.destroy(c.force);}catch(e){}
    info.style.display='none';button.textContent='Гонка · '+botCount+' соперников';
  }
  function start(jolt,systemPtr,biPtr,playerPtr,testerPtr,desert=false,winter=false){
-   stop();configure(desert,winter);lastUi=0;
+   stop();configure(desert,winter);window.JoltBoostPads?.configure(path,winter?"winter":desert?"desert":"mountain");lastUi=0;
    const c={jolt,system:jolt.wrapPointer(systemPtr,jolt.PhysicsSystem),bi:jolt.wrapPointer(biPtr,jolt.BodyInterface),player:jolt.wrapPointer(playerPtr,jolt.Body),tester:testerPtr,cars:[],skill:{...skill[difficulty.value]},difficulty:difficulty.value,countdown:3,time:0,tick:0,index:startIndex,progress:0,playerFinish:null,right:new jolt.Vec3(0,1,0),up:new jolt.Vec3(1,0,0),forward:new jolt.Vec3(0,0,1),force:new jolt.Vec3(0,0,0)};
    ctx=c;c.desert=desert;c.winter=winter;c.laps=desert?1:lapCount;c.buggy=window.JoltVehicleSelect.current()==="buggy";if(desert){c.skill.top=Math.min(c.skill.top,152);c.skill.lat*=.8;c.skill.assist*=.55;}if(winter){c.skill.top=Math.min(c.skill.top,c.difficulty==='easy'?118:c.difficulty==='pro'?172:156);c.skill.lat*=.60;c.skill.brake*=.68;c.skill.assist*=.45;}
    // Shared deterministic grid: a different slot for every real player, then bots.
@@ -222,7 +222,7 @@
    const f=a.body.GetRotation().MulVec3(c.forward),bearing=Math.atan2(target[0]-p.x,target[2]-p.z),current=Math.atan2(f.GetX(),f.GetZ()),err=angle(bearing-current);
    const desired=clamp(-err*1.75,-.78,.78);a.steer+=clamp(desired-a.steer,-.24,.24);a.targetYaw=clamp(err*2.7,-1.05,1.05);
    let targetSpeed=Math.max(c.winter?25:42,plannedSpeed(c,a,near,speed)-Math.abs(err)*43-Math.max(0,p.off-(c.desert?12:c.winter?5:3))*(c.desert?2:c.winter?5:10));
-   if(a.finish!==null&&!c.desert)targetSpeed=Math.min(targetSpeed,65);
+   if(a.padBoost>0&&Math.abs(err)<.28)targetSpeed+=28;if(a.finish!==null&&!c.desert)targetSpeed=Math.min(targetSpeed,65);
    // Brake before the next car if it occupies the same lane and is genuinely close.
    const ahead=[c.player,...c.cars.filter(r=>r!==a).map(r=>r.body)];let desiredLane=a.lane;
    for(const b of ahead){const pp=b.GetPosition(),dx=pp.GetX()-p.x,dz=pp.GetZ()-p.z,along=dx*f.GetX()+dz*f.GetZ(),side=dx*f.GetZ()-dz*f.GetX();if(along>0&&along<22&&Math.abs(side)<2.6){desiredLane=clamp(a.passLane+(side>=0?2.7:-2.7),c.desert?-12:c.winter?-5:-3.1,c.desert?12:c.winter?5:3.1);if(along<9&&Math.abs(side)<1.9)targetSpeed=Math.min(targetSpeed,Math.max(18,along*5));}}
@@ -315,6 +315,8 @@
      if(!a.body.IsActive()||c.time<(a.gameStumbleUntil||0))continue;
      const contacts=[0,1,2,3].filter(i=>a.vehicle.GetWheel(i).HasContact()).length;
      const p=a.body.GetPosition(),near=p.GetY()-path.height(p.GetX(),p.GetZ())<1.8;
+     const bonus=window.JoltBoostPads?.step(a,p.GetX(),p.GetY(),p.GetZ(),contacts,dt,a.finish===null);a.padBoost=bonus?.left||0;
+     if(bonus?.accel>0){const v=a.body.GetLinearVelocity(),speed=Math.hypot(v.GetX(),v.GetZ()),f=a.body.GetRotation().MulVec3(c.forward),amount=bonus.accel*(c.buggy?1020:1350)*clamp((60-speed)/8,0,1);c.force.Set(f.GetX()*amount,0,f.GetZ()*amount);a.body.AddForce(c.force);}
      if(contacts<2&&(!near||c.desert))continue;
      const v=a.body.GetLinearVelocity(),vx=v.GetX(),vz=v.GetZ(),speed=Math.hypot(vx,vz),f=a.body.GetRotation().MulVec3(c.forward),fx=f.GetX(),fz=f.GetZ(),fy=f.GetY();
      if(Math.abs(fy)<.35){

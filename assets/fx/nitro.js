@@ -54,18 +54,19 @@
    else{delay-=dt;if(delay<=0&&!request)charge=clamp(charge+c.regen*dt,0,1)}
    return active;
  }
+ function padRecharge(){charge=clamp(charge+.25,0,1)}
  function reset(){charge=1;active=false;delay=0;boostVisual=0;popAt=-1000;}
  function exhaustPop(strength){popAt=performance.now();popStrength=clamp(strength,.25,1);}
- function cameraFov(speed,dt,mode){const c=cfg();const target=(mode===3?75:65)+(mode===2?0:8*clamp((speed-45)/180,0,1)+(active?c.fov:0));fov+= (target-fov)*Math.min(1,dt*4.5);return fov}
+ function cameraFov(speed,dt,mode){const c=cfg();const target=(mode===3?75:65)+(mode===2?0:8*clamp((speed-45)/180,0,1)+((active||window.JoltBoostPads?.playerActive())?c.fov:0));fov+= (target-fov)*Math.min(1,dt*4.5);return fov}
  function force(speed){const c=cfg();return active?c.force*9.81*clamp((c.maxSpeed-speed)/25,0,1):0}
  function hide(){if(visible){visible=false;cv.style.display='none';hud.style.display='none';blur.style.display='none'}}
  function render(speed,dt,mode,m,px,py,pz,fx,fz,brake,reverse,bodyMatrix,telemetry){
    if(!g)return;visible=true;cv.style.display='block';hud.style.display='block';
-   time+=dt;intensity=lerp(intensity,clamp((speed-65)/130,0,1),Math.min(1,dt*5));boostVisual=lerp(boostVisual,active?1:0,Math.min(1,dt*7));
+   time+=dt;intensity=lerp(intensity,clamp((speed-65)/130,0,1),Math.min(1,dt*5));boostVisual=lerp(boostVisual,(active||window.JoltBoostPads?.playerActive())?1:0,Math.min(1,dt*7));
    const w=innerWidth,h=innerHeight,dpr=Math.min(devicePixelRatio||1,2);
    if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
    g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
-   if(time-lastHud>.07){pct.textContent=Math.round(charge*100)+'%';bar.style.width=(charge*100)+'%';hud.style.border=active?'1px solid rgba(115,224,255,.65)':'1px solid rgba(138,208,255,.13)';lastHud=time}
+   if(time-lastHud>.07){pct.textContent=window.JoltBoostPads?.playerActive()?'BOOST':Math.round(charge*100)+'%';bar.style.width=(charge*100)+'%';hud.style.border=active?'1px solid rgba(115,224,255,.65)':'1px solid rgba(138,208,255,.13)';lastHud=time}
    document.documentElement.dataset.joltNitro=JSON.stringify({speed,active,charge:+charge.toFixed(3),fov:+fov.toFixed(1),wind:+intensity.toFixed(3),boostForce:force(speed)});
    const popAge=(performance.now()-popAt)/1000,pop=popAge>=0&&popAge<.20?Math.pow(1-popAge/.20,1.3)*popStrength:0;
 
@@ -186,5 +187,5 @@
      if(time-lastDebug>.1){lastDebug=time;const total=telemetry.wheels.reduce((a,b)=>a+b.load,0),labels=['ПЛ','ПП','ЗЛ','ЗП'];const rows=telemetry.wheels.map((v,i)=>`${labels[i]}  ${v.contact?'●':'○'}  ${total>0?Math.round(v.load/total*100):0}%  ·  ${Math.round(v.rpm)} об/мин · ${Math.round(v.travel*100)} см · +${Math.round(v.spin||0)} км/ч`).join('<br>');debugPanel.innerHTML=`<b>Масса ${Math.round(telemetry.mass)} кг · ${telemetry.drive}</b><br>Занос ${telemetry.slip.toFixed(1)}° · контакт ${telemetry.wheels.filter(x=>x.contact).length}/4<br><div style="color:#ff84a9">● Центр масс</div><div style="color:#4de3ff">→ Нос</div><div style="color:#ffd25a">→ Скорость</div><hr style="border:0;border-top:1px solid #39525c"><b>Нагрузка · об/мин · ход · букс</b><br>${rows}<hr style="border:0;border-top:1px solid #39525c">Антибукс: ${Math.round((telemetry.traction??1)*100)}% тяги<br>Двигатель: ${Math.round(telemetry.engineRPM||0)} об/мин · передача ${telemetry.gear??0}<br>Сцепление: ${Math.round((telemetry.clutch??0)*100)}%<br>Режим: ${telemetry.driveDiagnostic?.mode||"…"}<br>Газ фактически: ${Math.round((telemetry.driveDiagnostic?.gas??0)*100)}%<br>Тормоз: ${Math.round((telemetry.driveDiagnostic?.brake??0)*100)}%<br>${telemetry.lastStall?"Последнее отсутствие разгона: "+telemetry.lastStall.sample.speed+" км/ч, газ "+Math.round(telemetry.lastStall.sample.gas*100)+"%<br>":""}Контакты кузова: ${telemetry.bodyContacts}<br>Днище: ${telemetry.bellyContacts}${telemetry.lastBodyContact?"<br>Последний удар: "+telemetry.lastBodyContact.normal+" м/с":""}${telemetry.landing?"<br>Приземление":""}`;traceText=JSON.stringify({version:document.title.match(/v([0-9.]+)/)?.[1]||"unknown",lastStall:telemetry.lastStall||null,current:telemetry.driveDiagnostic||null,recent:telemetry.recent||[],performance:Object.fromEntries(["joltFps","joltFrameBreakdown","joltGroundStream","joltGroundDraw","joltRenderInterpolation","joltRace","joltLeaderEvents","joltLeaderAudit","joltAirTraffic"].map(k=>{try{return [k,JSON.parse(document.documentElement.dataset[k]||"null")]}catch{return[k,null]}})),telemetry:{gear:telemetry.gear,rpm:telemetry.engineRPM,clutch:telemetry.clutch}},null,2);document.documentElement.dataset.joltDebug=JSON.stringify(telemetry);}
    }
  }
- window.JoltNitro={debugEnabled:()=>debug,step,reset,force,active:()=>active,charge:()=>charge,cameraFov,render,capture,hide,exhaustPop};
+ window.JoltNitro={padRecharge,debugEnabled:()=>debug,step,reset,force,active:()=>active,charge:()=>charge,cameraFov,render,capture,hide,exhaustPop};
 })();
