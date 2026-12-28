@@ -37,13 +37,25 @@
    const cursor=state.trackCursor,prev=state.trackPrev;state.trackPrev={x:p.x,y:p.y,z:p.z};
    if(passed>=total){state.progress=N*totalLaps(c);return true;}
    const next=gateAt(passed),last=passed?gateAt(passed-1):Math.min(0,cursor),idx=indexAt(startIndex+next),point=pts[idx],dir=path.heading(idx);
-   if(prev&&c.countdown<=0&&Math.hypot(p.x-prev.x,p.y-prev.y,p.z-prev.z)<=20&&(c.winter&&state===c||Math.abs(cursor-next)<=6)){
-     const from=(prev.x-point[0])*dir[0]+(prev.z-point[1])*dir[1],to=(p.x-point[0])*dir[0]+(p.z-point[1])*dir[1];
-     if(from<-.00001&&to>=-.00001&&to>from){
-       const t=clamp(-from/(to-from),0,1),x=prev.x+(p.x-prev.x)*t,z=prev.z+(p.z-prev.z)*t,y=prev.y+(p.y-prev.y)*t;
-       const side=-(x-point[0])*dir[1]+(z-point[1])*dir[0],ground=path.height(x,z);
-       if(Math.abs(side)<=(c.winter?14.5:8.7)&&y>=ground-.1&&y<=ground+8){state.checkpointsPassed=passed+1;state.trackMiss=0;if(c.winter&&state===c){state.trackCursor=next;state.index=idx;}}
+   if(prev&&c.countdown<=0&&Math.hypot(p.x-prev.x,p.y-prev.y,p.z-prev.z)<=20){
+     let crossed=false;
+     if(c.winter){
+       // Same proximity-based feel as the desert. A physical encounter with
+       // the current ordered marker counts in either direction.
+       const travel=Math.hypot(p.x-prev.x,p.z-prev.z),dx=p.x-prev.x,dz=p.z-prev.z,den=dx*dx+dz*dz;
+       const t=den>.0001?clamp(((point[0]-prev.x)*dx+(point[1]-prev.z)*dz)/den,0,1):0;
+       const x=prev.x+dx*t,z=prev.z+dz*t,y=prev.y+(p.y-prev.y)*t;
+       crossed=travel>.015&&Math.hypot(x-point[0],z-point[1])<=21&&y>=path.height(x,z)-.35&&y<=path.height(x,z)+8;
+     }else if(Math.abs(cursor-next)<=6){
+       const from=(prev.x-point[0])*dir[0]+(prev.z-point[1])*dir[1],to=(p.x-point[0])*dir[0]+(p.z-point[1])*dir[1];
+       if(from<-.00001&&to>=-.00001&&to>from){
+         const t=clamp(-from/(to-from),0,1),x=prev.x+(p.x-prev.x)*t,z=prev.z+(p.z-prev.z)*t,y=prev.y+(p.y-prev.y)*t;
+         const side=-(x-point[0])*dir[1]+(z-point[1])*dir[0],ground=path.height(x,z);
+         crossed=Math.abs(side)<=8.7&&y>=ground-.1&&y<=ground+8;
+       }
      }
+     if(crossed){state.checkpointsPassed=passed+1;state.trackMiss=0;
+       if(state===c){if(c.winter){state.trackCursor=next;state.index=idx;}c.gateFlashUntil=c.time+1.45;checkpointSound();}}
    }
    const done=state.checkpointsPassed>=total,newPassed=state.checkpointsPassed||0,newLast=newPassed?gateAt(newPassed-1):last,newNext=done?N*totalLaps(c):gateAt(newPassed);
    state.progress=done?N*totalLaps(c):clamp(state.trackCursor,newLast,newNext-1);
@@ -59,11 +71,18 @@
    trackHUD.style.display=t&&playing&&c.countdown<=0?'block':'none';if(!t||!playing||c.countdown>0)return;
    let distance='';
    if(t.target){const p=c.player.GetPosition(),m=Math.round(Math.hypot(t.target.x-p.GetX(),t.target.z-p.GetZ()));distance=' · '+(t.target.finish?(t.target.last?'Финиш':'Следующий круг'):'КП '+(t.checkpoint+1))+' через '+m+' м';}
-   trackHUD.textContent=(c.winter?'❄ Морозная долина · ':'')+(t.finished?'ФИНИШ · ':'')+'Круг '+t.lap+'/'+t.laps+' · КП '+t.checkpoint+'/'+t.total+distance;
+   const flash=c.time<(c.gateFlashUntil||0);trackHUD.style.borderColor=flash?'#96f1c4':'#ffffff38';trackHUD.style.color=flash?'#b9ffcf':'#f2f5f6';
+   trackHUD.textContent=(c.winter?'❄ Морозная долина · ':'')+(flash?'✓ КП ПРОЙДЕН · ':'')+(t.finished?'ФИНИШ · ':'')+'Круг '+t.lap+'/'+t.laps+' · КП '+t.checkpoint+'/'+t.total+distance;
  }
 
  const lights=document.createElement("div");lights.setAttribute("role","status");lights.setAttribute("aria-live","polite");lights.style="position:fixed;left:50%;top:32%;transform:translate(-50%,-50%);z-index:18;pointer-events:none;display:none;text-align:center;color:#fff;text-shadow:0 4px 15px #000;";const digit=document.createElement("div");digit.style="font:900 clamp(54px,9vw,132px) system-ui;line-height:1;letter-spacing:1px;";const lamps=document.createElement("div");lamps.style="display:flex;justify-content:center;gap:12px;margin-top:12px";const dots=Array.from({length:3},()=>{const q=document.createElement("span");q.style="width:28px;height:28px;border-radius:50%;border:2px solid #fff9;background:#46352e;box-shadow:0 2px 6px #0008";lamps.append(q);return q});lights.append(digit,lamps);document.body.append(lights);let beepCtx=null,lastCount=null;
  function beep(go){const a=window.JoltAudio?.status();if(!a||a.muted||!a.volume)return;try{beepCtx=beepCtx||new (window.AudioContext||window.webkitAudioContext)();if(beepCtx.state!=="running")beepCtx.resume().catch(()=>{});const o=beepCtx.createOscillator(),g=beepCtx.createGain(),now=beepCtx.currentTime;o.type="sine";o.frequency.value=go?880:520;g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(Math.max(.001,Math.min(.075,a.volume*.06)),now+.018);g.gain.exponentialRampToValueAtTime(.0001,now+(go?.24:.12));o.connect(g);g.connect(beepCtx.destination);o.start(now);o.stop(now+(go?.25:.13));}catch{}}
+ function checkpointSound(){const a=window.JoltAudio?.status?.();if(!a||a.muted||!a.volume)return;try{
+   beepCtx=beepCtx||new (window.AudioContext||window.webkitAudioContext)();if(beepCtx.state!=="running")beepCtx.resume().catch(()=>{});
+   const now=beepCtx.currentTime,volume=Math.min(.13,a.volume*.10);
+   // Short original confirmation earcon: two soft, bright bell-like tones.
+   for(const [hz,delay,peak] of [[880,0,1],[1320,.075,.85],[1760,.075,.19]]){const o=beepCtx.createOscillator(),g=beepCtx.createGain(),t=now+delay;o.type=peak<.25?"sine":"triangle";o.frequency.value=hz;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,volume*peak),t+.009);g.gain.exponentialRampToValueAtTime(.0001,t+.25);o.connect(g);g.connect(beepCtx.destination);o.start(t);o.stop(t+.26);}
+ }catch{}}
  function countdownUI(c){const n=c.countdown>0?Math.ceil(c.countdown):c.time<.95?0:null;if(n===null){lights.style.display="none";lastCount=null;return;}if(n===lastCount)return;lastCount=n;lights.style.display="block";digit.textContent=n===0?"СТАРТ!":String(n);digit.style.color=n===0?"#a8ffae":"#ffe9b0";dots.forEach((q,i)=>{q.style.background=n===0?"#65ed97":i<4-n?"#ff674c":"#46352e";q.style.boxShadow=n===0?"0 0 18px #65ed97":i<4-n?"0 0 17px #ff674c":"none";});beep(n===0);document.documentElement.dataset.joltCountdown=String(n);}
 
  const results=document.createElement('section');results.style='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;background:#142236f5;border:1px solid #e6aa55;border-radius:12px;padding:24px;width:min(420px,80vw);color:#fff;font:15px system-ui;display:none;box-shadow:0 12px 60px #0009';
@@ -309,7 +328,7 @@
  function joltPointer(o){return o.ptr}
  function matrix(t){const a=[];for(let i=0;i<4;i++){const v=t.GetColumn4(i);for(let j=0;j<4;j++)a.push(v.GetComponent(j))}return a;}
  function transforms(){if(!ctx)return [];return ctx.cars.map(a=>({color:colors[a.k],body:matrix(a.body.GetWorldTransform()),wheels:[0,1,2,3].map(i=>matrix(a.vehicle.GetWheelWorldTransform(i,ctx.right,ctx.up)))}));}
- window.JoltRace={start,stop,setOptions(o){botCount=Math.max(0,Math.min(7,Math.floor(Number(o.bots)||0)));if(skill[o.difficulty])difficulty.value=o.difficulty;lapCount=Math.max(1,Math.min(10,Math.floor(Number(o.laps)||1)));},sceneAnchor,scheduleSetback,request(){requested=true;results.style.display="none";},update,transforms,finishPlayer,active:()=>!!ctx,waiting:()=>!!ctx&&(ctx.countdown>0||ctx.playerFinish!==null),take(){const v=requested;requested=false;return v},route(track,desert=false){const visible=track||desert;panel.style.top=desert?'488px':'151px';button.style.display=visible?'block':'none';difficulty.style.display=visible?'block':'none';if(!visible&&ctx)stop();},trackRecoveryIndex:()=>ctx&&!ctx.desert?(ctx.playerFinish!==null?ctx.index:trackRecovery(ctx)):null,trackRecovered(index){if(ctx&&!ctx.desert&&ctx.playerFinish===null)trackRecovered(ctx,index);},needsRestore:()=>!!ctx&&!ctx.desert&&!!ctx.restoreNeeded,progressInfo:()=>trackRaceInfo(ctx),checkpointTarget:()=>trackRaceInfo(ctx)?.target||null,context:()=>ctx};
+ window.JoltRace={start,stop,checkpointSound,setOptions(o){botCount=Math.max(0,Math.min(7,Math.floor(Number(o.bots)||0)));if(skill[o.difficulty])difficulty.value=o.difficulty;lapCount=Math.max(1,Math.min(10,Math.floor(Number(o.laps)||1)));},sceneAnchor,scheduleSetback,request(){requested=true;results.style.display="none";},update,transforms,finishPlayer,active:()=>!!ctx,waiting:()=>!!ctx&&(ctx.countdown>0||ctx.playerFinish!==null),take(){const v=requested;requested=false;return v},route(track,desert=false){const visible=track||desert;panel.style.top=desert?'488px':'151px';button.style.display=visible?'block':'none';difficulty.style.display=visible?'block':'none';if(!visible&&ctx)stop();},trackRecoveryIndex:()=>ctx&&!ctx.desert?(ctx.playerFinish!==null?ctx.index:trackRecovery(ctx)):null,trackRecovered(index){if(ctx&&!ctx.desert&&ctx.playerFinish===null)trackRecovered(ctx,index);},needsRestore:()=>!!ctx&&!ctx.desert&&!!ctx.restoreNeeded,progressInfo:()=>trackRaceInfo(ctx),checkpointTarget:()=>trackRaceInfo(ctx)?.target||null,context:()=>ctx};
 })();
 
 (()=>{if(window.JoltDev?.enabled===false||!new URLSearchParams(location.search).has('leader-event-test'))return;const b=document.createElement('button');b.textContent='Тест игрового препятствия';b.style='position:fixed;left:260px;top:125px;z-index:10;padding:10px;background:#ae762c;border:0;color:white;cursor:pointer';b.onclick=()=>window.JoltRace.scheduleSetback('test');document.body.append(b);})();

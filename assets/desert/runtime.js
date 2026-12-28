@@ -121,7 +121,7 @@
   const isArch=[2780,6850,10060].includes(tz)&&idx<1201;
   const hh=heading(idx),along=(x-tx)*hh[0]+(z-tz)*hh[1];
   if(range<(isArch?11:34)&&(last!==total-1||along>=0)){
-    last++;warning='Чекпоинт '+last+' пройден';until=now+2300;
+    last++;window.JoltRace?.checkpointSound?.();warning='Чекпоинт '+last+' пройден';until=now+2300;
     if(last===total){final=1;warning='ФИНИШ!';until=Infinity;courseCursor=N-1;
       const seconds=(window.JoltRace?.context()?.time??((now-start)/1000))+penalty;
       ui.querySelector('#desert-stage').textContent=total+' / '+total+' · ФИНИШ';
