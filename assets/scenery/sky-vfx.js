@@ -91,5 +91,5 @@
      const points=[];for(let i=0;i<10;i++){let xx=start.x+xdir*(i-.5)*5,zz=start.z+zdir*(i-.5)*5;points.push({x:xx,y:(window.JoltTerrain?.height(xx,zz)||0)+.08,z:zz,delay:i*.095});}
      dustCues(points);bus()?.publish('dust-cues',{style:'race',points});
    },raceBurst(x,y,z){const p={x,y,z};flash(p);bus()?.publish('scene-flash',p);},rocket:()=>null,takeGround(){const q=ground;ground=[];return q;},force(){forced=true;}};
- if(new URLSearchParams(location.search).has('airliner-test')){const b=document.createElement('button');b.textContent='Тест взрывной сцены';b.style='position:fixed;left:260px;top:207px;z-index:10;padding:10px;background:#ae762c;border:0;color:white;cursor:pointer';b.onclick=()=>window.JoltSkyVFX.force();document.body.append(b);}
+ if(window.JoltDev?.enabled!==false&&new URLSearchParams(location.search).has('airliner-test')){const b=document.createElement('button');b.textContent='Тест взрывной сцены';b.style='position:fixed;left:260px;top:207px;z-index:10;padding:10px;background:#ae762c;border:0;color:white;cursor:pointer';b.onclick=()=>window.JoltSkyVFX.force();document.body.append(b);}
 })();

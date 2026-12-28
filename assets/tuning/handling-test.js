@@ -1,6 +1,6 @@
 /* Developer-only deterministic vehicle handling probe. Visible only with ?handling-test=1. */
 (() => {
- if(!new URLSearchParams(location.search).has('handling-test'))return;
+ if(window.JoltDev?.enabled===false||!new URLSearchParams(location.search).has('handling-test'))return;
  const button=document.createElement('button');button.textContent='Тест поворота 150 км/ч';button.style='position:fixed;top:150px;right:13px;z-index:6;padding:12px;background:#143d4d;color:white;border:0;cursor:pointer';document.body.append(button);
  const pre=document.createElement('pre');pre.style='position:fixed;top:195px;right:13px;z-index:6;background:#10202eee;color:white;padding:10px;font-size:12px;max-width:380px;white-space:pre-wrap';document.body.append(pre);
  const speedButton=document.createElement('button');speedButton.textContent='Тест максималки и нитро';speedButton.style='position:fixed;top:195px;right:13px;z-index:6;padding:12px;background:#143d4d;color:white;border:0;cursor:pointer';document.body.append(speedButton);pre.style.top='240px';let speedRequested=false;speedButton.onclick=()=>{speedRequested=true;pre.textContent='Замеряю скорость…';};

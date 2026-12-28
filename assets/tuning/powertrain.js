@@ -72,13 +72,13 @@
     @media(max-width:680px){#powertrain-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
   `;document.head.append(style);
   dialog.innerHTML='<h2>Двигатель и трансмиссия</h2><p>Реальные передаточные числа Jolt. Изменения применяются при пересоздании автомобиля.</p><div id="powertrain-fields"></div><p id="gear-preview"></p><div id="powertrain-actions"><button id="pt-close">Назад</button><button id="pt-reset">Сбросить</button><button id="pt-apply">Применить и выехать</button></div>';
-  document.body.append(dialog);
+  if(window.JoltDev?.enabled!==false)document.body.append(dialog);
   const fieldsBox=dialog.querySelector('#powertrain-fields'), inputs={};
   for(const [key,label,lo,hi,step] of fields){const l=document.createElement('label');l.textContent=label;const n=document.createElement('input');n.type='number';n.min=lo;n.max=hi;n.step=step;n.addEventListener('input',preview);inputs[key]=n;l.append(n);fieldsBox.append(l);}
   const read=()=>clean(Object.fromEntries(Object.entries(inputs).map(([k,n])=>[k,n.value])));
   function preview(){const a=read();const top=Array.from({length:7},(_,i)=>Math.round(a.maxRpm/60*2*Math.PI*.36*3.6/(a.finalDrive*a['gear'+(i+1)])));dialog.querySelector('#gear-preview').textContent='Расчёт при отсечке: '+top.map((v,i)=>(i+1)+': '+v).join('  ·  ')+' км/ч. Реальная скорость зависит от тяги и сопротивления.';}
   function fill(a){for(const [k,n] of Object.entries(inputs))n.value=a[k];preview();}
-  const btn=document.createElement('button');btn.id='powertrain-open';btn.textContent='Двигатель и коробка';btn.addEventListener('click',()=>{fill(active);dialog.showModal()});document.body.append(btn);
+  const btn=document.createElement('button');btn.id='powertrain-open';btn.textContent='Двигатель и коробка';btn.addEventListener('click',()=>{if(window.JoltDev?.enabled===false)return;fill(active);dialog.showModal()});if(window.JoltDev?.enabled!==false)document.body.append(btn);
   dialog.querySelector('#pt-close').onclick=()=>dialog.close();dialog.querySelector('#pt-reset').onclick=()=>fill(defaults);
   dialog.querySelector('#pt-apply').onclick=()=>{const c=read();c.shiftUp=clamp(c.shiftUp,c.minRpm+500,c.maxRpm-100);c.shiftDown=clamp(c.shiftDown,c.minRpm+100,c.shiftUp-500);for(let i=2;i<=7;i++){const k='gear'+i;c[k]=Math.min(c[k],c['gear'+(i-1)]-.025)}active=c;pending=true;dialog.close();document.querySelector('canvas')?.focus();};
   const ready=fetch('assets/tuning/powertrain.json',{cache:'no-store'}).then(r=>r.ok?r.json():{}).then(c=>{defaults=clean(c);active={...defaults};}).catch(e=>console.warn('Powertrain defaults:',e));

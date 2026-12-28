@@ -15,10 +15,10 @@
  const rebuildVehicle=new Set(['massKg','centerOfMassOffsetY','wheelRadius','suspensionFrequencyHz','suspensionDamping','antiRollStiffness']);
  const badge=document.createElement('button');badge.id='jolt-live-status';badge.type='button';badge.style='position:fixed;left:13px;top:335px;min-width:234px;border:1px solid #5da9a455;border-radius:4px;padding:8px 10px;background:#102832d9;color:#91e8d5;z-index:5;font:600 12px system-ui;cursor:pointer;text-align:left;';
  badge.title='Автоматически подхватывает новые параметры. Нажмите, чтобы приостановить или возобновить.';
- badge.textContent='LIVE · подключение';document.body.append(badge);
+ badge.textContent='LIVE · подключение';if(window.JoltDev?.enabled!==false)document.body.append(badge);
  let enabled=true,active=null,lastObject=null,lastRevision=-1,fetching=false,retry=0;
  let testArmed=false;
- if(new URLSearchParams(location.search).has('live-test')){
+ if(window.JoltDev?.enabled!==false&&new URLSearchParams(location.search).has('live-test')){
    const test=document.createElement('button');test.textContent='Тест: сменить настройки через 5 с';
    test.style='position:fixed;top:147px;right:13px;z-index:6;background:#163748;color:white;border:0;padding:12px;cursor:pointer';document.body.append(test);
    test.onclick=()=>{test.disabled=true;test.textContent='Изменение через 5 с';setTimeout(()=>{testArmed=true;poll()},5000)};
@@ -31,7 +31,7 @@
    const powertrain={};for(const [key,value] of Object.entries(data.powertrain||{}))if(typeof value==='number'&&Number.isFinite(value))powertrain[key]=value;
    return {revision:data.revision,note:typeof data.note==='string'?data.note.slice(0,120):'',vehicle,powertrain};
  };
- async function poll(){if(!enabled||fetching||document.hidden)return;fetching=true;
+ async function poll(){if(!enabled||fetching||document.hidden||window.JoltDev?.enabled===false&&active)return;fetching=true;
    try{const res=await fetch('assets/tuning/'+(testArmed?'live-test.json':'live.json')+'?poll='+Math.floor(Date.now()/3000),{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);const next=clean(await res.json());if(!next)throw Error('invalid tuning file');retry=0;if(!active||next.revision>active.revision){active=next;setBadge('LIVE · настройки '+next.revision+'…');}}
    catch(e){if(++retry>=3)setBadge('LIVE · нет связи, едем дальше');}
    finally{fetching=false}

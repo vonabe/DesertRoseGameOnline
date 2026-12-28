@@ -13920,7 +13920,7 @@ l_DriveGame_cylinder = ($this, $w, $h, $d, $color) => {
 l_DriveGame_initWorld = $this => {
     let $p, var$2, var$3, var$4, $prop, $base, $pad, $i, $a, $b, $line, $stripeModel, $s, $loader, $body, var$16, var$17, var$18, var$19, var$20, $w, $e, $$je;
     j_Jolt_Init();
-    if(window.JoltDesertLOD&&new URLSearchParams(location.search).has("heightfield-test")){
+    if(window.JoltDesertLOD&&(window.JoltDev?.enabled!==false&&new URLSearchParams(location.search).has("heightfield-test"))){
       const lod=window.JoltDesertLOD,c=lod.chunks.find(q=>q.x1===2750&&q.z0<=5848.4375&&q.z1>=5848.4375),d=lod.chunks.find(q=>q.x0===2750&&q.z0===c.z0);
       const bits=Number(new URLSearchParams(location.search).get("heightfield-test"))===12?12:8;lod.bits=bits;
       try{const proof=lod.verifyNative(jolt,c,bits),a=lod.createHeightField(jolt,lod.heightSamples(c),bits),b=lod.createHeightField(jolt,lod.heightSamples(d),bits);let maxSeam=0;
@@ -14104,16 +14104,22 @@ l_DriveGame_buildTrack = $this => {
     }
     {const shoulder=l_DriveGame_buildTrack$part($this,$usage,$rt_str("road shoulder"),cbgg_Color__init_(.25,.25,.23,1));
       for(let i=0;i<window.JoltTerrain.points.length;i++){l_DriveGame_buildTrack$strip($up,shoulder,i,8.0,6.98,.133);l_DriveGame_buildTrack$strip($up,shoulder,i,-6.98,-8.0,.133);}}
-    {const wall=l_DriveGame_buildTrack$part($this,$usage,$rt_str("continuous barrier"),cbgg_Color__init_(.40,.44,.50,1));
-      const t=window.JoltTerrain,vec=a=>cbgm_Vector3__init_0(...a);
-      for(let i=0;i<t.points.length;i++){const j=(i+1)%t.points.length,h=t.heading(i),n=vec([h[1],0,-h[0]]),out=vec([-h[1],0,h[0]]);
-        const a=vec(t.offset(i,8.36,-.50)),b=vec(t.offset(j,8.36,-.50)),c=vec(t.offset(j,8.36,3.30)),d=vec(t.offset(i,8.36,3.30));
-        const e=vec(t.offset(i,8.84,-.50)),f=vec(t.offset(j,8.84,-.50)),g=vec(t.offset(j,8.84,3.30)),k=vec(t.offset(i,8.84,3.30));
-        wall.$rect1(a,d,c,b,n);wall.$rect1(e,f,g,k,out);wall.$rect1(d,k,g,c,$up);
-      }}
     $model = $this.$builder.$end2();
     $this.$models.$add($model);
     $this.$scenery.$add(cbggg_ModelInstance__init_($model));
+    // Steel posts, guardrail and open wire fence; same envelope as the Jolt barrier.
+    {const palette={metal:[.58,.62,.65,1],wire:[.34,.39,.41,1],post:[.19,.23,.26,1],reflector:[.96,.84,.52,1]},vec=p=>cbgm_Vector3__init_0(...p);
+      for(const chunk of window.JoltTerrain.fenceVisual()){
+        $this.$builder.$begin();
+        for(const [kind,quads] of Object.entries(chunk.groups)){
+          if(!quads.length)continue;
+          const part=l_DriveGame_buildTrack$part($this,$usage,$rt_str("track fence "+kind),cbgg_Color__init_(...palette[kind]));
+          for(const q of quads)part.$rect1(vec(q[0]),vec(q[1]),vec(q[2]),vec(q[3]),vec(q[4]));
+        }
+        const model=$this.$builder.$end2(),inst=cbggg_ModelInstance__init_(model);
+        inst.$trackFence={x:chunk.x,z:chunk.z,radius:chunk.radius}; $this.$models.$add(model);$this.$scenery.$add(inst);
+      }
+    }
     l_TrackLayout_$callClinit();
     $start = l_TrackLayout_startPosition(l_TrackLayout_INSTANCE);
     $heading = l_TrackLayout_startHeading(l_TrackLayout_INSTANCE) * 180.0 / 3.1415927410125732;
@@ -14166,7 +14172,7 @@ l_DriveGame_prepareDesertSteps = function*($this) {
  }
  if(window.JoltDesertLOD){
    $this.$desertGroundChunks=new Map();$this.$desertChunkJobs=new Map();$this.$desertChunkReady=[];$this.$desertChunkDesired=new Map();$this.$desertChunkLods=new Map();
-   const spawn=new URLSearchParams(location.search).has("terrain-test")?{x:2790.1,z:3381.6}:t.spawn(),initial=window.JoltDesertLOD.select(spawn.x,spawn.z,$this.$desertChunkLods);
+   const spawn=(window.JoltDev?.enabled!==false&&new URLSearchParams(location.search).has("terrain-test"))?{x:2790.1,z:3381.6}:t.spawn(),initial=window.JoltDesertLOD.select(spawn.x,spawn.z,$this.$desertChunkLods);
    let count=0;for(const desc of initial){const geometry=window.JoltDesertLOD.build(desc);l_DriveGame_installDesertChunk($this,geometry);$this.$desertChunkLods.set(desc.key,desc.lod);$this.$desertChunkDesired.set(desc.key,desc);
      yield {stage:"Генерация локального рельефа",done:++count,total:initial.length};
    }
@@ -14275,9 +14281,17 @@ l_DriveGame_buildScenery = $this => {
     const rand=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)};
     function tree(x,z,n,highway){const model=rand(n)>.35?oak:pine,t=cbggg_ModelInstance__init_(model),scale=.69+rand(n+1)*.85;
       t.$transform0.$setToTranslation(x,(highway?0:window.JoltTerrain.height(x,z))-.24,z).$rotate(cbgm_Vector3_Y,rand(n+9)*360).$scale(scale,scale*(.90+.17*rand(n+2)),scale);t.$tree=1;t.$highwayScenery=highway?1:0;$this.$scenery.$add(t);}
-    l_TrackLayout_$callClinit();
-    for(let i=0;i<window.JoltTerrain.points.length;i+=5){for(const side of [-1,1]){const n=i*7+side*25;const pos=l_TrackLayout_offset$default(l_TrackLayout_INSTANCE,i,side*(15+rand(n)*14),0,4,null);tree(pos.$x,pos.$z,n,false);
-      if(i%15===0){const farther=l_TrackLayout_offset$default(l_TrackLayout_INSTANCE,i,side*(35+rand(n+3)*17),0,4,null);tree(farther.$x,farther.$z,n+47,false);}}}
+    // The highland vegetation differs from the desert/highway. The rendered
+    // meshes use the very same deterministic position, scale and yaw as collision trunks.
+    const mountainPine=loader.$loadModel0(cbg_Gdx_files.$internal($rt_str("scenery/pine.g3dj")),tp,null);
+    // Drop the procedural flat shadow mesh: it would float visibly on steep ground.
+    for(let n=0;n<mountainPine.$nodes.$size0;n++){const node=mountainPine.$nodes.$get(n);for(let i=node.$parts.$size0-1;i>=0;i--)if($rt_ustr(node.$parts.$get(i).$material0.$id1)==="shadow")node.$parts.$removeIndex(i);}
+    $this.$models.$add(mountainPine);
+    for(const t of window.JoltTerrain.trackTrees()){
+      const model=t.type==='pine'?mountainPine:t.type==='olive'?oak:pine,inst=cbggg_ModelInstance__init_(model);
+      inst.$transform0.$setToTranslation(t.x,t.y,t.z).$rotate(cbgm_Vector3_Y,t.yaw).$scale(t.scale,t.sy,t.scale);
+      inst.$tree=1;inst.$mountainTree=1;$this.$scenery.$add(inst);
+    }
     for(let z=-2940,i=0;z<2980;z+=48,i++){
       for(const side of [-1,1]){const n=i*13+side*57;tree(350+side*(28+rand(n)*15),z+rand(n+5)*17,n,true);
         if(i%2===0)tree(350+side*(55+rand(n+7)*22),z+18,n+71,true);}}
@@ -14372,7 +14386,7 @@ l_DriveGame_render = $this => {
 
     const pad=window.JoltGamepad?.sample()||{source:"keyboard"};
     if(pad.menu||window.JoltLobby?.paused()){$this.$acc=0;return;}
-    if(pad.restore)window.JoltRoute.requestRestore();
+    if(pad.restore&&!window.JoltLobby?.inputBlocked())window.JoltRoute.requestRestore();
     if(!window.JoltLobby){
       if(pad.ferrari)window.JoltVehicleSelect.request("ferrari");
       if(pad.buggy)window.JoltVehicleSelect.request("buggy");
@@ -15145,7 +15159,8 @@ l_DriveGame_render = $this => {
         }
         $settingsClick = 0;
     }
-    $settingsKey = !cbg_Gdx_input.$isKeyJustPressed(43) && !cbg_Gdx_input.$isKeyJustPressed(111) ? 0 : 1;
+    $settingsKey = window.JoltDev?.enabled===true && (cbg_Gdx_input.$isKeyJustPressed(43) || cbg_Gdx_input.$isKeyJustPressed(111)) ? 1 : 0;
+    if(window.JoltDev?.enabled!==true)$settingsClick=0;
     var$1 = $this.$tuningMenu;
     if (var$1 === null) {
         kji_Intrinsics_throwUninitializedPropertyAccessException($rt_s(339));
@@ -15254,7 +15269,7 @@ l_DriveGame_render = $this => {
         $this.$environment0=$this.$desertMode?$this.$desertEnvironment:($this.$normalEnvironment||$this.$environment0);
         $this.$camera.$far=$this.$desertMode?2350:250;
         if (routeRequest==='highway'||(!routeRequest&&legacyRouteKeys&&cbg_Gdx_input.$isKeyJustPressed(36))) {
-            $this.$highwayMode=1;$this.$trackMode=0;l_DrivePhysics_reset($p,350,-2850,1,0,0);$this.$cameraReady=0;
+            $this.$highwayMode=1;$this.$trackMode=0;l_DrivePhysics_reset($p,350,-2850+(window.JoltLobby?.slot?.()||0)*8,1,0,0);$this.$cameraReady=0;
         }
         // R is recovery on the current route, not a race restart.
         if (cbg_Gdx_input.$isKeyJustPressed(46)&&!window.JoltLobby?.inputBlocked())window.JoltRoute.requestRestore();
@@ -15267,7 +15282,7 @@ l_DriveGame_render = $this => {
         if (routeRequest==='yard'||(!routeRequest&&legacyRouteKeys&&cbg_Gdx_input.$isKeyJustPressed(44))) {
             $this.$highwayMode=0;
             $this.$trackMode = 0;
-            l_DrivePhysics_reset$default($p, 0.0, 0.0, 0.0, 0.0, 0.0, 31, null);
+            l_DrivePhysics_reset($p, (window.JoltLobby?.slot?.()||0)*7, -18, 1, 0, 0);
             $this.$cameraReady = 0;
         }
         if(window.JoltRace.take()){
@@ -15359,30 +15374,34 @@ l_DriveGame_render = $this => {
         l_DrivePhysics_rotation($p, $this.$rotation6);
         {const pos=$this.$position15,up=cbgm_Vector3__init_0(0,1,0).$mul($this.$rotation6);document.documentElement.dataset.joltGround=JSON.stringify({x:pos.$x,y:pos.$y,z:pos.$z,terrain:window.JoltTerrain.height(pos.$x,pos.$z),contacts:l_DrivePhysics_grounded($p),vehicle:$p.$config.$buggy?"buggy":"ferrari",mass:$p.$config.$massKg,radius:$p.$config.$wheelRadius,tilt:Math.acos(Math.max(-1,Math.min(1,up.$y)))*180/Math.PI});}
 
-        if($this.$desertMode&&new URLSearchParams(location.search).has("terrain-test")&&!$this.$terrainTestButton){
+        if($this.$desertMode&&(window.JoltDev?.enabled!==false&&new URLSearchParams(location.search).has("terrain-test"))&&!$this.$terrainTestButton){
           const b=document.createElement("button");b.textContent="Тест: на соседнюю гору";b.style="position:fixed;left:260px;top:125px;z-index:10;padding:10px;background:#ae762c;border:0;color:white;cursor:pointer";document.body.append(b);$this.$terrainTestButton=b;
           const move=(x,z)=>{window.JoltRace.stop();window.JoltDesert.leave();const h=window.JoltDesert.height(x,z);l_DrivePhysics_reset($p,x,z,h+1.15,0,0);$this.$cameraReady=0;l_DrivePhysics_position($p,$this.$position15);l_DrivePhysics_rotation($p,$this.$rotation6);};
           move(2790.1,3381.6);b.onclick=()=>{$this.$terrainTestNext=true;b.blur();};
         }
         if($this.$desertMode&&$this.$terrainTestNext){$this.$terrainTestNext=false;window.JoltRace.stop();window.JoltDesert.leave();const x=2790.1,z=3701.6;l_DrivePhysics_reset($p,x,z,window.JoltDesert.height(x,z)+1.15,0,0);$this.$cameraReady=0;l_DrivePhysics_position($p,$this.$position15);l_DrivePhysics_rotation($p,$this.$rotation6);}
-        if($this.$desertMode&&new URLSearchParams(location.search).has("oasis-test")&&!$this.$oasisTestButton){
+        if($this.$desertMode&&(window.JoltDev?.enabled!==false&&new URLSearchParams(location.search).has("oasis-test"))&&!$this.$oasisTestButton){
           const b=document.createElement("button");b.textContent="Тест: к воде";b.style="position:fixed;left:260px;top:125px;z-index:10;padding:10px;background:#ae762c;border:0;color:white;cursor:pointer";document.body.append(b);$this.$oasisTestButton=b;b.onclick=()=>{$this.$oasisTestPending=true;document.querySelector("#canvas")?.focus()};
         }
         if($this.$oasisTestPending&&$this.$desertMode){$this.$oasisTestPending=false;window.JoltRace.stop();window.JoltDesert.leave();const z=725,t=window.JoltDesert,x=t.center(z),yaw=Math.atan2(t.center(z+2)-t.center(z-2),4);l_DrivePhysics_reset($p,x,z,t.height(x,z)+1.15,0,yaw);$this.$cameraReady=0;l_DrivePhysics_position($p,$this.$position15);l_DrivePhysics_rotation($p,$this.$rotation6);}
-        if(!$this.$desertMode&&window.JoltRoute.restore()){
+        if(!$this.$desertMode&&(window.JoltRoute.restore()||($this.$trackMode&&(window.JoltRace?.needsRestore?.()||window.JoltTerrain.distance($this.$position15.$x,$this.$position15.$z)>19)))){
           const pos=$this.$position15;
           if($this.$highwayMode){const f=cbgm_Vector3__init_0(0,0,1).$mul($this.$rotation6);l_DrivePhysics_reset($p,350,Math.max(-2960,Math.min(2960,pos.$z)),1.15,0,f.$z>=0?0:Math.PI);}
-          else if($this.$trackMode){const track=window.JoltTerrain;let best=window.JoltRace?.trackRecoveryIndex?.();if(best===null||best===undefined){best=0;let d=Infinity;for(let i=0;i<track.points.length;i++){const a=track.points[i],q=(a[0]-pos.$x)**2+(a[1]-pos.$z)**2;if(q<d){best=i;d=q}}}const a=track.offset(best,0,1.15),f=track.heading(best);l_DrivePhysics_reset($p,a[0],a[2],a[1],0,Math.atan2(f[0],f[1]));}
+          else if($this.$trackMode){
+            const track=window.JoltTerrain;let best=window.JoltRace?.trackRecoveryIndex?.();if(best===null||best===undefined)best=track.nearestIndex(pos.$x,pos.$z);
+            const a=track.offset(best,0,1.15),f=track.heading(best);l_DrivePhysics_reset($p,a[0],a[2],a[1],0,Math.atan2(f[0],f[1]),true);
+            window.JoltRace?.trackRecovered?.(best);
+          }
           else l_DrivePhysics_reset($p,0,-18,1.15,0,0);
           $this.$cameraReady=0;l_DrivePhysics_position($p,$this.$position15);l_DrivePhysics_rotation($p,$this.$rotation6);
         }
         if($this.$desertMode){
-          const pos=$this.$position15;l_DriveGame_desertLOD($this,pos.$x,pos.$z);const f=cbgm_Vector3__init_0(0,0,1).$mul($this.$rotation6);
+          const pos=$this.$position15;const f=cbgm_Vector3__init_0(0,0,1).$mul($this.$rotation6);
           const reset=(window.JoltRoute.restore()?window.JoltDesert.restore():window.JoltDesert.update(pos.$x,pos.$z,f.$x,f.$z))||((pos.$y < -15)?window.JoltDesert.respawn("Возврат к чекпоинту · +5 сек."):null);
           if(reset){l_DrivePhysics_reset($p,reset.x,reset.z,reset.y,0,reset.yaw);$this.$cameraReady=0;l_DrivePhysics_position($p,$this.$position15);l_DrivePhysics_rotation($p,$this.$rotation6);}
         }
         if ($this.$position15.$y < (-15.0)) {
-            if ($this.$trackMode){const track=window.JoltTerrain,index=window.JoltRace?.trackRecoveryIndex?.();if(index===null||index===undefined)l_DrivePhysics_resetTrack($p);else{const a=track.offset(index,0,1.15),f=track.heading(index);l_DrivePhysics_reset($p,a[0],a[2],a[1],0,Math.atan2(f[0],f[1]));}}
+            if ($this.$trackMode){const track=window.JoltTerrain,index=window.JoltRace?.trackRecoveryIndex?.();if(index===null||index===undefined)l_DrivePhysics_resetTrack($p);else{const a=track.offset(index,0,1.15),f=track.heading(index);l_DrivePhysics_reset($p,a[0],a[2],a[1],0,Math.atan2(f[0],f[1]),true);}window.JoltRace?.trackRecovered?.(index??track.start);}
             else if($this.$highwayMode)
                 l_DrivePhysics_reset($p,350,Math.max(-2960,Math.min(2960,$this.$position15.$z)),1.15,0,0);
             else
@@ -15503,6 +15522,12 @@ l_DriveGame_render = $this => {
             l_DrivePhysics_bodyTransform($p, var$1, var$4);
             $i = $i + 1 | 0;
         }
+        // Spectator follows the render pose, never changes either driver's physics or game-event anchors.
+        const spectatorContext=window.JoltRace.context();
+        const spectatorBots=window.JoltLobby?.finished?.()&&spectatorContext?l_DriveGame_renderRivals(spectatorContext,alpha):[];
+        const watched=window.JoltLobby?.observeRace?.(spectatorContext?.cars||[],spectatorBots)||null;
+        const viewPosition=watched?{$x:watched.x,$y:watched.y,$z:watched.z}:$this.$position15;
+        if($this.$desertMode)l_DriveGame_desertLOD($this,viewPosition.$x,viewPosition.$z);
         const renderMatrix=$this.$chassis.$transform0.$val.data,renderPosition=$this.$renderPosition||($this.$renderPosition=cbgm_Vector3__init_());
         renderPosition.$set7(renderMatrix[12],renderMatrix[13],renderMatrix[14]);
         $this.$forward.$set7(renderMatrix[8],0,renderMatrix[10]);
@@ -15579,13 +15604,26 @@ l_DriveGame_render = $this => {
             kji_Intrinsics_throwUninitializedPropertyAccessException($rt_s(314));
             var$1 = null;
         }
+        if(watched){
+          const previous=$this.$spectatorFollow,switched=previous?.id!==watched.id,step=Math.max(.001,dtCamera);
+          const velocity=switched||!previous?0:Math.min(300,Math.hypot(watched.x-previous.rawX,watched.z-previous.rawZ)/step*3.6);
+          const watchRig=l_DrivePhysics_cameraFollow(previous?.rig,watched.x,watched.y,watched.z,watched.yaw,velocity,dtCamera,switched);
+          $this.$spectatorFollow={id:watched.id,rawX:watched.x,rawZ:watched.z,rig:watchRig};
+          const sy=Math.sin(watchRig.yaw),cz=Math.cos(watchRig.yaw),distance=9+Math.min(2,watchRig.speed*.01),ahead=4+Math.min(4,watchRig.speed*.02);
+          const ox=watchRig.x-sy*distance,oz=watchRig.z-cz*distance;let oy=watchRig.y+3.6;
+          // A terrain-only camera clip avoids raycasting against the watched vehicle's own body.
+          for(let t=.2;t<=1.001;t+=.2){const tx=watchRig.x+(ox-watchRig.x)*t,tz=watchRig.z+(oz-watchRig.z)*t,h=window.JoltTerrain.height(tx,tz)+.6;if(Number.isFinite(h))oy=Math.max(oy,(h-(1-t)*(watchRig.y+.7))/t);}
+          cam.$position9.$set7(ox,oy,oz);$this.$desired.$set7(watchRig.x+sy*ahead,watchRig.y+.65,watchRig.z+cz*ahead);cam.$up.$set7(0,1,0);
+          document.documentElement.dataset.joltCamera="spectator";
+          document.documentElement.dataset.joltSpectator=JSON.stringify({id:watched.id,name:watched.name,position:[watched.x,watched.y,watched.z],camera:[ox,oy,oz]});
+        }else if($this.$spectatorFollow){$this.$spectatorFollow=null;$this.$cameraReady=0;delete document.documentElement.dataset.joltSpectator;}
         var$1.$lookAt($this.$desired);
         var$1 = $this.$camera;
         if (var$1 === null) {
             kji_Intrinsics_throwUninitializedPropertyAccessException($rt_s(314));
             var$1 = null;
         }
-        var$1.$fieldOfView=window.JoltNitro.cameraFov(l_DrivePhysics_speedKmh($p),$dt,$this.$cameraMode);
+        var$1.$fieldOfView=watched?67:window.JoltNitro.cameraFov(l_DrivePhysics_speedKmh($p),$dt,$this.$cameraMode);
         var$1.$update();
         {const gear=l_DrivePhysics_gear($p),brake=(!!$brakeHeld&&gear>=0)||$hand>.1;
           if($this.$realCarModel&&$this.$chassis){const materials=$this.$chassis.$materials0;
@@ -15626,21 +15664,23 @@ l_DriveGame_render = $this => {
 
             $this.$driveAudio.$update1($this.$audioFrame, !$gasHeld && !$brakeHeld && jl_Math_abs($turn) <= 0.009999999776482582 && !cbg_Gdx_input.$isTouched() ? 0 : 1);
         }
-        $this.$rivalFrame=window.JoltRace.active()?l_DriveGame_renderRivals(window.JoltRace.context(),alpha):[];
+        $this.$rivalFrame=window.JoltRace.active()?(window.JoltLobby?.finished?.()?spectatorBots:l_DriveGame_renderRivals(window.JoltRace.context(),alpha)):[];
         if(window.JoltLobby?.online()){
           const c=window.JoltRace.context();
           const own=renderPose.curr;
           if(window.JoltLobby.shouldSend()){const botPoses=c?l_DriveGame_captureRivalPose().map((e,i)=>({pose:e.pose,progress:c.cars[i].progress,finish:c.cars[i].finish})):[];
           window.JoltLobby.tickPose(own,c?.progress||0,c?.playerFinish??null,botPoses);}
           const remote=window.JoltLobby.remotePoses(),m=$this.$networkMat||($this.$networkMat=cbgm_Matrix4__init_());
-          for(const e of remote){const matrices=e.pose.map(a=>{cbgm_Matrix4_set1(m,a[0],a[1],a[2],a[3],a[4],a[5],a[6],1,1,1);return Float32Array.from(m.$val.data)});$this.$rivalFrame.push({id:e.id,color:e.color,body:matrices[0],wheels:matrices.slice(1)});}
+          for(const e of remote){const matrices=e.pose.map(a=>{cbgm_Matrix4_set1(m,a[0],a[1],a[2],a[3],a[4],a[5],a[6],1,1,1);return Float32Array.from(m.$val.data)});$this.$rivalFrame.push({id:e.id,name:e.name,stale:e.stale,color:e.color,body:matrices[0],wheels:matrices.slice(1)});}
         }
+        if(window.JoltRemoteCars){const cp=$this.$camera.$position9;window.JoltRemoteCars.renderTags($this.$rivalFrame,$this.$camera.$combined.$val.data,document.getElementById("canvas")?.getBoundingClientRect(),!!$p.$config.$buggy,[cp.$x,cp.$y,cp.$z]);}
         {const mats=[$this.$chassis.$transform0.$val.data,...$this.$rivalFrame.map(e=>e.body)];const kind=window.JoltVehicleSelect.current()==='buggy'?2:1;
           window.JoltLampMatrices=mats;window.JoltDesertShadowCars=mats.map(m=>[m[12],m[13],m[14],Math.atan2(m[8],m[10])]);
           window.JoltLampForward=mats.map(m=>[m[8],m[9],m[10],kind]);}
+        if(document.hidden&&window.JoltLobby?.backgroundActive?.())return;
         if($this.$desertMode){
           const shadowCars=[{body:$this.$chassis.$transform0.$val.data,wheels:$this.$wheels.data.map(w=>w.$transform0.$val.data)},...$this.$rivalFrame];
-          const shadowStarted=performance.now();window.JoltShadowMap.render($this.$position15.$x,$this.$position15.$y,$this.$position15.$z,window.JoltDesertSun,shadowCars);$this.$profileShadowMs=performance.now()-shadowStarted;
+          const shadowStarted=performance.now();window.JoltShadowMap.render(viewPosition.$x,viewPosition.$y,viewPosition.$z,window.JoltDesertSun,shadowCars);$this.$profileShadowMs=performance.now()-shadowStarted;
 
           const cam=$this.$camera,c=cam.$position9,m=cam.$combined.$val.data,sun=window.JoltDesertSun||[.778,.221,.588],px=c.$x+sun[0]*1000,py=c.$y+sun[1]*1000,pz=c.$z+sun[2]*1000;
           const w=m[3]*px+m[7]*py+m[11]*pz+m[15],sx=(m[0]*px+m[4]*py+m[8]*pz+m[12])/w,sy=(m[1]*px+m[5]*py+m[9]*pz+m[13])/w;
@@ -15685,7 +15725,7 @@ l_DriveGame_render = $this => {
             kji_Intrinsics_checkNotNullExpressionValue(var$4, $rt_s(323));
             $model = var$4;
             {const mt=$model.$transform0.$val.data,highway=!!$model.$highwayScenery||mt[12]>300;
-             if($this.$desertMode||highway!==!!$this.$highwayMode||!highway&&Math.hypot(mt[12]-$this.$position15.$x,mt[14]-$this.$position15.$z)>260)continue;}
+             if($this.$desertMode||highway!==!!$this.$highwayMode||!highway&&Math.hypot(mt[12]-viewPosition.$x,mt[14]-viewPosition.$z)>260)continue;}
 
             var$4 = $this.$batch;
             if (var$4 === null) {
@@ -15713,7 +15753,9 @@ l_DriveGame_render = $this => {
             kji_Intrinsics_checkNotNullExpressionValue(var$4, $rt_s(323));
             $model = var$4;
             {const mt=$model.$transform0.$val.data,highway=!!$model.$highwayScenery||mt[12]>300;
-             if($model.$desertRock){const distance=Math.hypot($model.$desertRock.x-$this.$position15.$x,$model.$desertRock.z-$this.$position15.$z);if(!$this.$desertMode||distance>980||($model.$desertRock.near?distance>175:distance<=175))continue;}else if($model.$desertTile){const state=$model.$desertState,distance=state.distance??0;if(!$this.$desertMode||distance>2500||($model.$desertNear!==!!state.nearVisible))continue;}else if($this.$desertMode||highway!==!!$this.$highwayMode||highway&&!$model.$longHighway&&Math.abs(mt[14]-$this.$position15.$z)>360||$model.$tree&&Math.hypot(mt[12]-$this.$position15.$x,mt[14]-$this.$position15.$z)>240)continue;}
+             if($model.$trackFence&&(!$this.$trackMode||Math.hypot($model.$trackFence.x-viewPosition.$x,$model.$trackFence.z-viewPosition.$z)>290+$model.$trackFence.radius))continue;
+             if($model.$mountainTree&&!$this.$trackMode)continue;
+             if($model.$desertRock){const distance=Math.hypot($model.$desertRock.x-viewPosition.$x,$model.$desertRock.z-viewPosition.$z);if(!$this.$desertMode||distance>980||($model.$desertRock.near?distance>175:distance<=175))continue;}else if($model.$desertTile){const state=$model.$desertState,distance=state.distance??0;if(!$this.$desertMode||distance>2500||($model.$desertNear!==!!state.nearVisible))continue;}else if($this.$desertMode||highway!==!!$this.$highwayMode||highway&&!$model.$longHighway&&Math.abs(mt[14]-viewPosition.$z)>360||$model.$tree&&Math.hypot(mt[12]-viewPosition.$x,mt[14]-viewPosition.$z)>240)continue;}
 
             var$4 = $this.$batch;
             if (var$4 === null) {
@@ -15867,18 +15909,32 @@ l_DriveGame_render = $this => {
             $i = $i + 1 | 0;
         }
         if($this.$desertMode&&$this.$vegetationBins){
-          const x=$this.$position15.$x,z=$this.$position15.$z,vis=[],specs=window.JoltDesertVegetation.species;
+          const x=viewPosition.$x,z=viewPosition.$z,vis=[],specs=window.JoltDesertVegetation.species;
           for(const bin of $this.$vegetationBins.values())if(Math.hypot(bin.x-x,bin.z-z)<515)for(const e of bin.a){const d=Math.hypot(e.x-x,e.z-z),spec=specs[e.sp];if(d<spec.maxDistance)vis.push({e,d,spec});}
           vis.sort((a,b)=>a.d-b.d);let nearCount=0,farCount=0;for(const {e,d,spec} of vis.slice(0,330)){
             const lod=d<spec.nearDistance?"near":"far";let inst=e[lod];if(!inst){inst=cbggg_ModelInstance__init_($this.$vegetationModels[e.sp][lod]);inst.$transform0.$setToTranslation(e.x,e.y,e.z).$rotate(cbgm_Vector3_Y,e.yaw*180/Math.PI).$scale(e.scale,e.scale,e.scale);e[lod]=inst;}
             $this.$batch.$render0(inst,$this.$environment0);if(lod==="near")nearCount++;else farCount++;
           }document.documentElement.dataset.joltVegetation=JSON.stringify({near:nearCount,far:farCount,total:window.JoltDesertVegetation.instances.length});
         }
-        if($this.$desertMode&&$this.$desertGates){const rp=window.JoltDesert.raceProgress();for(const [i,inst] of $this.$desertGates.entries()){if(i===0&&rp.checkpoint>3||i===1&&rp.checkpoint<rp.total-3)continue;const m=inst.$transform0.$val.data;if(Math.hypot(m[12]-$this.$position15.$x,m[14]-$this.$position15.$z)<1700)$this.$batch.$render0(inst,$this.$environment0);}}
-        if($this.$desertMode&&$this.$desertBeacon){
-          const q=window.JoltDesert.target();if(q&&Math.hypot(q.x-$this.$position15.$x,q.z-$this.$position15.$z)<1700){
-            const tt=performance.now()/1000,near=Math.min(1,Math.hypot(q.x-$this.$position15.$x,q.z-$this.$position15.$z)/260),scale=1+near*2.8;
-            $this.$desertBeacon.$transform0.$setToTranslation(q.x,q.y+9+Math.sin(tt*2.2)*.6,q.z).$rotate(cbgm_Vector3_Y,Math.atan2($this.$position15.$x-q.x,$this.$position15.$z-q.z)*180/Math.PI).$scale(scale,scale,scale);
+        // Mountain race: clearly mark only the next ordered checkpoint, not every gate in view.
+        if($this.$trackMode&&!$this.$desertMode&&!watched){
+          const q=window.JoltRace.checkpointTarget?.();
+          if(q&&Math.hypot(q.x-viewPosition.$x,q.z-viewPosition.$z)<218){
+            if(!$this.$mountainCheckpointModels){
+              const make=(r,g,b)=>[l_DriveGame_box($this,.24,4.7,.36,cbgg_Color__init_(r,g,b,1)),l_DriveGame_box($this,.24,4.7,.36,cbgg_Color__init_(r,g,b,1)),l_DriveGame_box($this,14.1,.45,.38,cbgg_Color__init_(r,g,b,1))];
+              $this.$mountainCheckpointModels={normal:make(.94,.67,.15),finish:make(.30,.91,.48)};
+            }
+            const models=q.finish?$this.$mountainCheckpointModels.finish:$this.$mountainCheckpointModels.normal;
+            const terrain=window.JoltTerrain,ends=[terrain.offset(q.index,6.9),terrain.offset(q.index,-6.9)],top=Math.max(ends[0][1],ends[1][1])+4.55,rot=Math.atan2(q.heading[0],q.heading[1])*180/Math.PI;
+            for(let i=0;i<2;i++){const [x,y,z]=ends[i],h=top-y;models[i].$transform0.$setToTranslation(x,y+h/2,z).$rotate(cbgm_Vector3_Y,rot).$scale(1,h/4.7,1);$this.$batch.$render0(models[i],$this.$environment0);}
+            models[2].$transform0.$setToTranslation((ends[0][0]+ends[1][0])/2,top,(ends[0][2]+ends[1][2])/2).$rotate(cbgm_Vector3_Y,rot);$this.$batch.$render0(models[2],$this.$environment0);
+          }
+        }
+        if($this.$desertMode&&$this.$desertGates){const rp=window.JoltDesert.raceProgress();for(const [i,inst] of $this.$desertGates.entries()){if(!watched&&(i===0&&rp.checkpoint>3||i===1&&rp.checkpoint<rp.total-3))continue;const m=inst.$transform0.$val.data;if(Math.hypot(m[12]-viewPosition.$x,m[14]-viewPosition.$z)<1700)$this.$batch.$render0(inst,$this.$environment0);}}
+        if($this.$desertMode&&$this.$desertBeacon&&!watched){
+          const q=window.JoltDesert.target();if(q&&Math.hypot(q.x-viewPosition.$x,q.z-viewPosition.$z)<1700){
+            const tt=performance.now()/1000,near=Math.min(1,Math.hypot(q.x-viewPosition.$x,q.z-viewPosition.$z)/260),scale=1+near*2.8;
+            $this.$desertBeacon.$transform0.$setToTranslation(q.x,q.y+9+Math.sin(tt*2.2)*.6,q.z).$rotate(cbgm_Vector3_Y,Math.atan2(viewPosition.$x-q.x,viewPosition.$z-q.z)*180/Math.PI).$scale(scale,scale,scale);
             $this.$batch.$render0($this.$desertBeacon,$this.$environment0);
           }
         }
@@ -15888,7 +15944,7 @@ l_DriveGame_render = $this => {
           if(!$this.$rivalModels||$this.$rivalModelKey!==key){$this.$rivalModelKey=key;$this.$rivalModels=entries.map(e=>{const car=cbggg_ModelInstance__init_($this.$chassis.$model0);const materials=car.$materials0;
             for(let i=0;i<materials.$size0;i++){const m=materials.$get(i);if($rt_ustr(m.$id1)==='Body_Color'){const dif=cbggg_Attributes_get(m,cbggga_ColorAttribute_Diffuse);if(dif)dif.$color2.$set11(e.color[0],e.color[1],e.color[2],1);}}
             return{car,wheels:$this.$wheels.data.map(w=>cbggg_ModelInstance__init_(w.$model0))};});}
-          for(let i=0;i<entries.length;i++){const e=entries[i],r=$this.$rivalModels[i];if($this.$desertMode&&Math.hypot(e.body[12]-$this.$position15.$x,e.body[14]-$this.$position15.$z)>360)continue;r.car.$transform0.$val.data.set(e.body);$this.$batch.$render0(r.car,$this.$environment0);
+          for(let i=0;i<entries.length;i++){const e=entries[i],r=$this.$rivalModels[i];if($this.$desertMode&&Math.hypot(e.body[12]-viewPosition.$x,e.body[14]-viewPosition.$z)>360)continue;r.car.$transform0.$val.data.set(e.body);$this.$batch.$render0(r.car,$this.$environment0);
             for(let k=0;k<4;k++){r.wheels[k].$transform0.$val.data.set(e.wheels[k]);if($p.$config.$buggy){const scale=window.JoltVehicleSelect.scale(k);r.wheels[k].$transform0.$scale(scale,scale,scale);}$this.$batch.$render0(r.wheels[k],$this.$environment0);}}
         }
         var$1 = $this.$batch;
@@ -15904,7 +15960,7 @@ l_DriveGame_render = $this => {
             var$1 = null;
         }
         if($this.$desertMode&&$this.$vegetationBins){
-          const cam=$this.$camera,car=$this.$position15,t=window.JoltDesert,sun=window.JoltDesertSun||[.786,.172,.594],sl=Math.hypot(sun[0],sun[2]),sx=-sun[0]/sl,sz=-sun[2]/sl;
+          const cam=$this.$camera,car=viewPosition,t=window.JoltDesert,sun=window.JoltDesertSun||[.786,.172,.594],sl=Math.hypot(sun[0],sun[2]),sx=-sun[0]/sl,sz=-sun[2]/sl;
           if(!$this.$plantShadowShader){
             const vs="attribute vec3 a_position;attribute vec4 a_texCoord0;uniform mat4 u_proj;varying vec4 v;varying vec3 w;void main(){v=a_texCoord0;w=a_position;gl_Position=u_proj*vec4(a_position,1.);}";
             const fs=`#ifdef GL_ES
@@ -15938,7 +15994,7 @@ varying vec4 v;varying vec3 w;uniform vec4 u_view;float hash(vec2 p){return frac
         }
         if($this.$desertMode&&window.JoltDesert.oasis){
           const t=window.JoltDesert,o=t.oasis,car=$this.$position15,cam=$this.$camera;
-          if(Math.hypot(car.$x-t.center(o.z),car.$z-o.z)<1150){
+          if(Math.hypot(viewPosition.$x-t.center(o.z),viewPosition.$z-o.z)<1150){
             if(!$this.$oasisMesh){
               const points=[],N=72;
               const vertex=(i,j)=>{const z=o.z+o.rz*(j/N*2-1)*1.03,x=t.center(z)+o.offset+o.rx*(i/N*2-1)*1.03;return [x,o.y+.025,z,o.y-t.height(x,z),t.oasisRadius(x,z)]};
@@ -16028,6 +16084,7 @@ void main(){
         }
         l_TireEffects_draw(var$1, $p, $dt,$this.$rivalFrame||[]);
         window.JoltNitro.capture();
+        if(window.JoltLobby?.spectating?.())return;
         var$1 = $this.$hud;
         if (var$1 === null) {
             kji_Intrinsics_throwUninitializedPropertyAccessException($rt_s(317));
@@ -23784,7 +23841,7 @@ cgxgtbwdi_WebWindow_getDocument = $this => {
 },
 cgxgtbwdi_WebWindow_requestAnimationFrame = ($this, $runnable) => {
     $this.$runnable = $runnable;
-    requestAnimationFrame(otji_JS_function(otji_JSWrapper_unwrap($this), "onAnimationFrame"));
+    (window.JoltFrameScheduler?.request||requestAnimationFrame)(otji_JS_function(otji_JSWrapper_unwrap($this), "onAnimationFrame"));
 },
 cgxgtbwdi_WebWindow_onAnimationFrame = ($this, $arg0) => {
     let $toRun;
@@ -54678,7 +54735,9 @@ l_DrivePhysics__init_ = ($this, $config) => {
     cgxji_IDLBase_dispose($half);
     cgxji_IDLBase_dispose($offset);
     $this.$settings = jpv_VehicleConstraintSettings__init_2();
-    $this.$settings.$set_mMaxPitchRollAngle($this.$config.$buggyImproved?Math.PI:1.30);
+    // No world-upright constraint on either current car. Tyre support and
+    // separate, terrain-relative recovery govern body attitude on hills/jumps.
+    $this.$settings.$set_mMaxPitchRollAngle(!$this.$config.$buggy||$this.$config.$buggyImproved?Math.PI:1.30);
     $this.$controllerSettings = jpv_WheeledVehicleControllerSettings__init_1();
     $this.$wheelArray = jpv_ArrayWheelSettings__init_2();
     $i = 0;
@@ -54839,6 +54898,63 @@ l_DrivePhysics_buggyGearStep=(p,forward,gas,contacts,brake=0)=>{
   const airDrive=p.$config.$buggyImproved&&!p.$landingLegacy&&contacts===0&&gas>0&&brake<.08&&forward>3?{wheelSpeed:Math.max(...[0,1,2,3].map(i=>Math.abs(l_DrivePhysics_wheelOmega(p,i))*p.$config.$wheelRadius)),throttle:gas}:null;
   const state=window.JoltBuggyGear.state(p.$sportGear,{airDrive,speed:forward,gas,contacts,actual:tr.GetCurrentGear(),radius:p.$config.$wheelRadius,profile:p.$roadGearProfile,idleClutch:!p.$idleClutchLegacy,brake,engineRpm:l_DrivePhysics_rpm(p),idleRpm:p.$config.$buggyImproved?850:1000,brakeClutch:!p.$brakeClutchLegacy});
   p.$sportGear=state;tr.Set(state.gear,state.clutch);return state.gas;
+},
+// Ferrari support normal is measured at the actual suspension contacts, not
+// world up or a terrain height map (which may differ on a bank, ramp or curb).
+// Vertical/side-wall contacts do not count as support for anti-roll.
+l_DrivePhysics_ferrariSupportNormal = p => {
+    let x=0,y=0,z=0,count=0;
+    for(let i=0;i<4;i++){
+        const wheel=p.$vehicle.$GetWheel(i);
+        if(!wheel.$HasContact())continue;
+        const n=wheel.$GetContactNormal?.();
+        if(!n)continue;
+        const nx=n.$GetX(),ny=n.$GetY(),nz=n.$GetZ(),len=Math.hypot(nx,ny,nz);
+        if(!(len>.001&&ny/len>.25))continue;
+        x+=nx/len;y+=ny/len;z+=nz/len;count++;
+    }
+    const norm=Math.hypot(x,y,z);
+    return count&&norm>.001?{x:x/norm,y:y/norm,z:z/norm,count}:null;
+},
+// The Ferrari keeps physical springs, damping and anti-roll bars, just as the
+// buggy does. Only an excessive deviation from the supported surface during
+// wheel unloading is assisted; normal uphill/downhill travel and flight are free.
+l_DrivePhysics_ferrariSurfaceAssist = (p,contacts,v) => {
+    if(contacts===0){
+        p.$ferrariFlightTicks=(p.$ferrariFlightTicks||0)+1;
+        p.$ferrariLandingTicks=0;
+        return;
+    }
+    if((p.$ferrariFlightTicks||0)>=10)p.$ferrariLandingTicks=38;
+    p.$ferrariFlightTicks=0;
+    if(p.$ferrariLandingTicks>0)p.$ferrariLandingTicks--;
+    const n=l_DrivePhysics_ferrariSupportNormal(p);
+    if(!n)return;
+    l_DrivePhysics_rotation(p,p.$assistRotation);
+    const u=p.$assistUp.$set7(0,1,0).$mul(p.$assistRotation);
+    const dot=Math.max(-1,Math.min(1,u.$x*n.x+u.$y*n.y+u.$z*n.z));
+    // A single contact is less representative near crests; give it a wider
+    // dead band. Four planted wheels need no artificial attitude correction.
+    if(contacts<4&&dot>.12){
+        const tilt=Math.acos(dot),dead=n.count===1?.60:.35;
+        const gate=Math.max(0,Math.min(1,(tilt-dead)/.42));
+        const amount=window.joltPowertrain.rolloverProtection();
+        let ax=u.$y*n.z-u.$z*n.y,ay=u.$z*n.x-u.$x*n.z,az=u.$x*n.y-u.$y*n.x;
+        const len=Math.hypot(ax,ay,az);
+        if(gate>0&&amount>0&&len>.001){
+            ax/=len;ay/=len;az/=len;
+            const omega=p.$car.$GetAngularVelocity(),along=ax*omega.$GetX()+ay*omega.$GetY()+az*omega.$GetZ();
+            const torque=Math.max(0,Math.min(20000,Math.sin(tilt)*35000-along*3500))*gate*amount*.40;
+            if(torque>0){p.$nativeAssistTorque.$Set(ax*torque,ay*torque,az*torque);p.$bodies.$AddTorque(p.$car.$GetID(),p.$nativeAssistTorque,je_EActivation_Activate);}
+        }
+    }
+    // Damp rebound only immediately after genuine airtime, relative to the
+    // surface (not vertical speed, which is normal when climbing a grade).
+    if(p.$landingDampEnabled!==false&&p.$ferrariLandingTicks>0&&dot>.48){
+        const rebound=v.$GetX()*n.x+v.$GetY()*n.y+v.$GetZ()*n.z;
+        const force=p.$config.$massKg*Math.min(3.5,Math.max(0,rebound-.55)*1.8)*Math.min(1,p.$ferrariLandingTicks/12);
+        if(force>0){p.$nativeAssistTorque.$Set(-n.x*force,-n.y*force,-n.z*force);p.$bodies.$AddForce(p.$car.$GetID(),p.$nativeAssistTorque,je_EActivation_Activate);}
+    }
 },
 // Direct Jolt force path: no prescribed yaw target, lateral assist, pivot force or velocity correction.
 l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
@@ -55079,7 +55195,8 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
     }
     // Anti-roll safeguard is independent of directional ESC. Native springs and
     // lowered mass center handle slow roll. Only a near-ground dangerous tilt adds restoring torque.
-    if(!p.$nativeESCOff&&!p.$buggySportMode){
+    if(!p.$nativeESCOff&&!p.$buggySportMode&&!buggy&&!cfg.$buggy)l_DrivePhysics_ferrariSurfaceAssist(p,contacts,v);
+    if(!p.$nativeESCOff&&!p.$buggySportMode&&(buggy||cfg.$buggy)){
       const terrainBuggy=buggy&&!cfg.$buggyTerrainLegacy;
       const pos=p.$car.$GetPosition(),x=pos.$GetX(),z=pos.$GetZ(),ground=window.JoltTerrain.height(x,z),clearance=pos.$GetY()-ground;
       const vy=v.$GetY(),desert=x>1500;
@@ -55108,6 +55225,7 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
         }
       }
     }
+    window.JoltRemoteCars?.step(jolt,p.$bodies.$native_address,p.$car.$native_address,1/120);
     window.JoltRace.update(p.$system.$native_address,1/120);
     window.JoltCollision.velocity(p.$collisionFX,v.$GetX(),v.$GetY(),v.$GetZ());
     p.$system.$Update(0.008333333767950535,1,p.$allocator,p.$jobs);p.$ticks=p.$ticks+1|0;
@@ -55132,6 +55250,7 @@ l_DrivePhysics_step = ($this, $throttle, $steering, $handbrake, $serviceBrake, $
 
     let $vz, $onGround, $requested, $i, $longitudinal, $g, var$13, $handbraking, $blendStep, $targetScale, $desiredGrip, $speedBlend, $scale, $curve, $boosting, $assist, var$23, var$24, $powerSliding, $yawRate, $yawTorque, var$28, var$29, $velocity, $local, $slip, $targetSlip, $targetYaw, $speed, $blend, $actualYaw, $damping, $lv;
     const terrainSportBuggy=!!$this.$config.$buggyImproved&&!$this.$config.$buggyTerrainLegacy;
+    const ferrariSurface=!$this.$config.$buggy&&!$this.$config.$buggyImproved;
     $vz = ((($this.$car.$GetRotation()).$Conjugated()).$MulVec3($this.$car.$GetLinearVelocity())).$GetZ();
     $onGround = l_DrivePhysics_grounded($this) < 2 ? 0 : 1;
     const mobility=$this.$donutOld?0:window.joltPowertrain.donutMobility(),mobilitySteer=Math.abs($steering)>.15;
@@ -55516,7 +55635,7 @@ l_DrivePhysics_step = ($this, $throttle, $steering, $handbrake, $serviceBrake, $
       }
       if(speed>10){
         const bp=$this.$car.$GetPosition(),groundHeight=window.JoltTerrain.height(bp.$GetX(),bp.$GetZ()),near=bp.$GetY()-groundHeight<2.1;
-        if(l_DrivePhysics_grounded($this)>=1||(!terrainSportBuggy&&near)){
+        if(l_DrivePhysics_grounded($this)>=1||(!terrainSportBuggy&&!ferrariSurface&&near)){
           l_DrivePhysics_rotation($this,$this.$assistRotation);
           const u=$this.$assistUp.$set7(0,1,0).$mul($this.$assistRotation);
           if(u.$y>.45){const amount=Math.min(terrainSportBuggy?.12:1.65,(terrainSportBuggy?.05:window.joltPowertrain.downforce())*Math.pow(speed/(150/3.6),2))*Math.max(.4,u.$y);
@@ -55537,15 +55656,20 @@ l_DrivePhysics_step = ($this, $throttle, $steering, $handbrake, $serviceBrake, $
         $this.$weightAccel=($this.$weightAccel||0)+(a-($this.$weightAccel||0))*.10;
         if(!terrainSportBuggy&&!$this.$weightOld&&up.$y>.78&&l_DrivePhysics_grounded($this)>=3&&!$this.$burnoutActive){
           const m=l_VehicleConfig_getMassKg($this.$config),amount=window.joltPowertrain.loadTransfer(),av=$this.$weightAccel;
-          const pitchLimit=av>0?Math.min(1,Math.max(0,(.062-forward.$y)/.024)):Math.min(1,Math.max(0,(.055+forward.$y)/.024));
+          const n=ferrariSurface?l_DrivePhysics_ferrariSupportNormal($this):null;
+          // Limit the extra load-transfer moment against the road's pitch,
+          // not horizontal. If support is unknown, omit the artificial moment.
+          const pitch=ferrariSurface?(n?forward.$x*n.x+forward.$y*n.y+forward.$z*n.z:0):forward.$y;
+          const pitchLimit=ferrariSurface&&!n?0:av>0?Math.min(1,Math.max(0,(.062-pitch)/.024)):Math.min(1,Math.max(0,(.055+pitch)/.024));
           const torque=Math.min(2200,Math.max(-2200,-m*av*.12*amount*pitchLimit));
           $this.$nativeAssistTorque.$Set(right.$x*torque,right.$y*torque,right.$z*torque);
           $this.$bodies.$AddTorque($this.$car.$GetID(),$this.$nativeAssistTorque,je_EActivation_Activate);
         }
       }
     }
+    window.JoltRemoteCars?.step(jolt,$this.$bodies.$native_address,$this.$car.$native_address,1/120);
     window.JoltRace.update($this.$system.$native_address,1/120);
-    if(!terrainSportBuggy&&$onGround&&l_DrivePhysics_speedKmh($this)>20){
+    if(!terrainSportBuggy&&!ferrariSurface&&$onGround&&l_DrivePhysics_speedKmh($this)>20){
       const pos=$this.$car.$GetPosition(),x=pos.$GetX(),z=pos.$GetZ();
       // Skip the flat polygon and highway; only soften excessive roll at the edge of the hill circuit.
       if(x<300&&(Math.abs(x)>110||Math.abs(z)>140)){
@@ -55560,7 +55684,7 @@ l_DrivePhysics_step = ($this, $throttle, $steering, $handbrake, $serviceBrake, $
       }
     }
     {const c=l_DrivePhysics_grounded($this),pos=$this.$car.$GetPosition(),ground=window.JoltTerrain.height(pos.$GetX(),pos.$GetZ());
-      if(!terrainSportBuggy&&c<=3&&pos.$GetY()-ground<(c===0?1.55:2.0)){
+      if(!terrainSportBuggy&&!ferrariSurface&&c<=3&&pos.$GetY()-ground<(c===0?1.55:2.0)){
         l_DrivePhysics_rotation($this,$this.$assistRotation);const f=$this.$assistForward.$set7(0,0,1).$mul($this.$assistRotation),u=$this.$assistUp.$set7(0,1,0).$mul($this.$assistRotation),a=$this.$car.$GetAngularVelocity();
         if(u.$y>.08){const roll=u.$x*f.$z-u.$z*f.$x,omega=a.$GetX()*f.$x+a.$GetY()*f.$y+a.$GetZ()*f.$z,excess=Math.sign(roll)*Math.max(0,Math.abs(roll)-.10);
           const torque=Math.max(-17500,Math.min(17500,excess*35000-omega*3800));
@@ -55570,7 +55694,7 @@ l_DrivePhysics_step = ($this, $throttle, $steering, $handbrake, $serviceBrake, $
     // Wide threshold preserves normal suspension weight transfer; corrective torque
     // remains physical and does not teleport or rotate the car in place.
     {const contacts=l_DrivePhysics_grounded($this),pos=$this.$car.$GetPosition(),ground=window.JoltTerrain.height(pos.$GetX(),pos.$GetZ());
-      if(!terrainSportBuggy&&contacts<4&&pos.$GetY()-ground<3.0){
+      if(!terrainSportBuggy&&!ferrariSurface&&contacts<4&&pos.$GetY()-ground<3.0){
         l_DrivePhysics_rotation($this,$this.$assistRotation);
         const u=$this.$assistUp.$set7(0,1,0).$mul($this.$assistRotation),a=$this.$car.$GetAngularVelocity();
         const tilt=Math.acos(Math.max(-1,Math.min(1,u.$y)));
@@ -55586,6 +55710,8 @@ l_DrivePhysics_step = ($this, $throttle, $steering, $handbrake, $serviceBrake, $
     // Progressive landing damper only after an actual suspension contact following flight.
     // Force opposes rebound velocity; it never teleports the chassis or cancels the jump.
     {const contacts=l_DrivePhysics_grounded($this),vel=$this.$car.$GetLinearVelocity(),vy=vel.$GetY();
+      if(ferrariSurface)l_DrivePhysics_ferrariSurfaceAssist($this,contacts,vel);
+      else{
       if(contacts===0)$this.$flightTicks=($this.$flightTicks||0)+1;
       else{if(($this.$flightTicks||0)>=10&&vy<1.0)$this.$landingTicks=38;$this.$flightTicks=0;}
       if(($this.$landingTicks||0)>0){
@@ -55601,6 +55727,7 @@ l_DrivePhysics_step = ($this, $throttle, $steering, $handbrake, $serviceBrake, $
           }
         }
       }
+    }
     }
     {const v=$this.$car.$GetLinearVelocity();window.JoltCollision.velocity($this.$collisionFX,v.$GetX(),v.$GetY(),v.$GetZ());}
     $this.$system.$Update(0.008333333767950535, 1, $this.$allocator, $this.$jobs);
@@ -55744,7 +55871,7 @@ l_DrivePhysics_reset = ($this, $x, $z, $y, $roll, $yaw, preserveRace=false) => {
       engine.SetCurrentRPM(engine.get_mMinRPM());tr.set_mMode(jolt.ETransmissionMode_Auto);tr.Set(1,0);$this.$sportGear=null;
       $this.$nativeTC=1;$this.$crawlTC=1;$this.$revTraction=1;$this.$crawlExcess=0;$this.$spinPulse=0;$this.$spinPulseCooldown=0;$this.$spinMismatch=0;
     }else if($this.$sportGear){const tr=jolt.wrapPointer($this.$controller.$GetTransmission().$native_address,jolt.VehicleTransmission);tr.set_mMode(jolt.ETransmissionMode_Auto);tr.Set(1,0);$this.$sportGear=null;}
-    $this.$buggyAirTicks=0;$this.$buggyLanding=0;$this.$landingStabilityTicks=0;$this.$intentionalDriftTicks=0;$this.$flightTicks=0;$this.$landingTicks=0;$this.$driftRecoveryTicks=0;$this.$weightVelocity=null;$this.$weightAccel=0;$this.$powerRecoveryTicks=0;
+    $this.$buggyAirTicks=0;$this.$buggyLanding=0;$this.$landingStabilityTicks=0;$this.$intentionalDriftTicks=0;$this.$flightTicks=0;$this.$landingTicks=0;$this.$ferrariFlightTicks=0;$this.$ferrariLandingTicks=0;$this.$driftRecoveryTicks=0;$this.$weightVelocity=null;$this.$weightAccel=0;$this.$powerRecoveryTicks=0;
     $this.$airPitchArmed = 0;
     $this.$airRollArmed = 0;
     $this.$recoveryActive = 0;
@@ -55949,6 +56076,7 @@ l_DrivePhysics_cameraClip = (p,car,target) => {
  target.$y=Math.max(target.$y,height(target.$x,target.$z)+.40);
 },
 l_DrivePhysics_dispose = $this => {
+    window.JoltRemoteCars?.reset();
  if($this.$cameraQuery){for(const o of Object.values($this.$cameraQuery))try{jolt.destroy(o)}catch(e){}$this.$cameraQuery=null;}
 
     window.JoltRace.stop();
@@ -64437,7 +64565,7 @@ $rt_stringPool(["Can\'t enter monitor from another thread synchronously", "Dispo
 "LowSurrogates", "PrivateUseArea", "CJKCompatibilityIdeographs", "AlphabeticPresentationForms", "ArabicPresentationForms-A", "VariationSelectors", "VerticalForms", "CombiningHalfMarks", "CJKCompatibilityForms", "SmallFormVariants", "ArabicPresentationForms-B", "HalfwidthandFullwidthForms", "all", "Specials", "Cn", "IsL", "Lu", "Ll", "Lt", "Lm", "Lo", "IsM", "Mn", "Me", "Mc", "N", "Nd", "Nl", "No", "IsZ", "Zs", "Zl", "Zp", "IsC", "Cc", "Cf", "Co", "Cs", "IsP", "Pd", "Ps", "Pe", "Pc", "Po", "IsS", "Sm", "Sc",
 "Sk", "So", "Pi", "Pf", "AheadFSet", "NonCapJointSet", "PosLookaheadJointSet", "NegLookaheadJointSet", "Capacity is negative: ", "object cannot be null.", "objects cannot be null.", "singletonList(...)", "elements", "charsetName is null", "Should never been thrown", "PosBehindJointSet", "Replacement preconditions do not hold", "Action must be non-null", "US-ASCII", "GL_EXT_texture_filter_anisotropic", "New data must have the same managed status as the old data", "decomposed char:", "NegBehindJointSet", "frame",
 "0", "glGetFloat not supported by WebGL backend", "glGetInteger not supported by WebGL backend", "GL error: ", "a_position", "a_texCoord", "a_normal", "a_color", "a_tangent", "a_binormal", "a_boneWeight", "<Quant>", "interface ", "class ", " is not subtype of ", "Should implement listener", "//", "WEB_SCRIPT_PATH", ".js", "JMultiplatform ", " is not set", "OnInit", "Failed to load javascript: ", "driveAudio", "camera", "fonts/hud.fnt", "font", "hud", "hudBackground", "environment", "JoltDriveLab", "Skybox could not load",
-"iterator(...)", "next(...)", "car/ferrari-body.g3dj", "fl", "fr", "rl", "rr", "car/ferrari-", ".g3dj", "Model fallback", "asphalt", "paint", "red curb", "tireEffects", "initialization failed", "init", "Loading Jolt Physics...", "tuningMenu", "chassis", "transform", "cabin", "hood", "trim", "wheels", "hubs", "treads", "batch", "DESERT ROSE 0.90", "Настройка  [O]", " км/ч", "Передача ", "    ", " об/мин", "Пробуксовка ~", " км/ч   Занос ", "BURNOUT / DONUT", "ПРОБУКСОВКА", "ДРИФТ", "W газ   S тормоз / назад   Space ручник   Shift нитро   C камера   R возврат",
+"iterator(...)", "next(...)", "car/ferrari-body.g3dj", "fl", "fr", "rl", "rr", "car/ferrari-", ".g3dj", "Model fallback", "asphalt", "paint", "red curb", "tireEffects", "initialization failed", "init", "Loading Jolt Physics...", "tuningMenu", "chassis", "transform", "cabin", "hood", "trim", "wheels", "hubs", "treads", "batch", "DESERT ROSE 0.91", "Настройка  [O]", " км/ч", "Передача ", "    ", " об/мин", "Пробуксовка ~", " км/ч   Занос ", "BURNOUT / DONUT", "ПРОБУКСОВКА", "ДРИФТ", "W газ   S тормоз / назад   Space ручник   Shift нитро   C камера   R возврат",
 "ВКЛ", "ВЫКЛ", "F трасса   H шоссе   P полигон   W+S + A/D пончики   T/Y/U тесты   M звук ", "Jolt native/WASM load failed", "part(...)", "config", "mtl", "GL_ARB_framebuffer_object", "GL_EXT_framebuffer_object", "com.badlogic.gdx.backends.lwjgl3.Lwjgl3GLES20", "texture width and height must be square when using mipmapping.", "AtomicFSet", "This buffer is not allocated in linear memory and does not wrap native JS buffer", "Binary", "b", "Directory", "touchDown", "touchUp", "touchDragged", "mouseMoved", "enter", "exit",
 "scrolled", "keyDown", "keyUp", "keyTyped", "none", "table", "cell", "actor", "/*", "\\t", "\\n", "\\r", "\\\\", "\\\"", "json", "javascript", "minimal", "^[a-zA-Z_$][a-zA-Z_$0-9]*$", "^[^\":,}/ ][^:]*$", "^[^\":,{\\[\\]/ ][^}\\],]*$", "UTF-8", "<MultiLine $>", "<this>", "asList(...)", "Loading asset: ", "Unsupported asset type ", "Loading script: ", "Script download failed: ", "autoShapeType must be true to use this method.", "Call end() before beginning a new shape batch.", "begin must be called first.", "autoShapeType must be enabled.",
 "Must call begin(ShapeType.", ").", ") or begin(ShapeType.", "You need to complete your cubemap data before using it", "CUSTOM", "Static", "Kinematic", "Dynamic", "a", "Mark(a=", ", b=", "step", "Step must be positive, was: ", "GLVersion", "OpenGL ES (\\d(\\.\\d){0,2})", "WebGL (\\d(\\.\\d){0,2})", "(\\d(\\.\\d){0,2})", "Invalid version string: ", "\\.", "libGDX GL", "Error parsing number: ", ", assuming: ", "PRELOAD_LOADING_ASSETS", "PRELOAD_ASSETS", "Index ", "preload.txt", "Step must be non-zero.", "Step must be greater than Int.MIN_VALUE to avoid overflow on negation.",

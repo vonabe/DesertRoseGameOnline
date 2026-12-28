@@ -1,0 +1,22 @@
+#jolt-social{position:fixed;right:16px;bottom:20px;z-index:120;width:min(335px,calc(100vw - 32px));font:14px/1.4 system-ui,sans-serif;color:#eff3f1;box-sizing:border-box;pointer-events:none}
+#jolt-social[hidden],#jolt-social [hidden]{display:none!important}
+#jolt-social *{box-sizing:border-box}
+#jolt-social button,#jolt-social input{pointer-events:auto;min-height:36px;border:1px solid #5c727d;border-radius:7px;background:#24353de8;color:#eff3f1;font:650 13px system-ui;padding:8px 11px}
+#jolt-social button{cursor:pointer}
+#jolt-social button:hover,#jolt-social button:focus-visible,#jolt-social input:focus-visible{outline:2px solid #e8ad61;outline-offset:1px}
+#jolt-social .social-toggle{float:right;background:#18272de8;box-shadow:0 4px 18px #0004}
+#jolt-social .social-panel{display:grid;gap:8px;pointer-events:auto;background:#15242bf5;border:1px solid #5b6c73;border-radius:12px;padding:12px;box-shadow:0 8px 30px #0007;backdrop-filter:blur(9px);max-height:calc(100vh - 70px);overflow:auto}
+#jolt-social .social-head,#jolt-social .social-player{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#jolt-social .social-head>strong{font-size:15px;color:#f4b655}
+#jolt-social .social-close{min-width:32px;padding:1px 9px;font-size:21px;line-height:1;min-height:32px;background:#24353d}
+#jolt-social .social-caption{font-size:11px;letter-spacing:.035em;text-transform:uppercase;color:#a9b5b9}
+#jolt-social .social-pings{display:grid;gap:3px;background:#101d2390;border-radius:7px;padding:6px 8px;font-size:12px}
+#jolt-social .social-player>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#jolt-social .social-ms{font-variant-numeric:tabular-nums;flex-shrink:0;color:#aeb9be}
+#jolt-social .social-ms.good{color:#b0ebc4}#jolt-social .social-ms.mid{color:#f4c17d}#jolt-social .social-ms.bad{color:#ff9182}
+#jolt-social .social-messages{height:clamp(90px,20vh,160px);overflow:auto;overscroll-behavior:contain;background:#101d2390;border-radius:7px;padding:8px;font-size:12px;display:flex;flex-direction:column;gap:7px}
+#jolt-social .social-line{overflow-wrap:anywhere}#jolt-social .social-line>strong{display:block;color:#d6a96a;font-size:11px}#jolt-social .social-line>span{display:block;color:#e7efed}
+#jolt-social .social-empty{color:#a6b4b8;margin:auto;text-align:center}
+#jolt-social .social-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}#jolt-social input{width:100%;min-width:0;font-weight:480;background:#23353e;font-size:14px}
+#jolt-social .social-problem:empty{display:none}#jolt-social .social-problem{font-size:12px;color:#ffcb82}
+@media(max-width:600px){#jolt-social{right:9px;bottom:9px;width:min(335px,calc(100vw - 18px));}#jolt-social .social-panel{max-height:65vh;}}

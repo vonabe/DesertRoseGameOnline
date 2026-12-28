@@ -60,13 +60,13 @@
  }
  window.JoltGamepad={sample,pedals};
  // Explicit test-only controls used by automated browser QA, not included in normal gameplay.
- if(new URLSearchParams(location.search).has('gamepad-test')){
+ if(window.JoltDev?.enabled!==false&&new URLSearchParams(location.search).has('gamepad-test')){
    const panel=document.createElement('div');panel.style='position:fixed;right:13px;top:230px;z-index:95;display:grid;grid-template-columns:repeat(2,1fr);gap:3px;background:#1a293b;padding:6px;border-radius:4px';
    let rumbleCalls=0,rumbleResets=0;const actuator={effects:['dual-rumble'],playEffect(type,opts){document.documentElement.dataset.joltMockRumble=JSON.stringify({calls:++rumbleCalls,resets:rumbleResets,type,...opts});return Promise.resolve('complete')},reset(){rumbleResets++;document.documentElement.dataset.joltMockRumble=JSON.stringify({calls:rumbleCalls,resets:rumbleResets});return Promise.resolve('complete')}};
    function button(label,axes,buttons,ms=850){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{mock={id:'Test standard controller',index:99,mapping:'standard',connected:true,axes,vibrationActuator:actuator,buttons:Array.from({length:17},(_,i)=>({pressed:(buttons[i]||0)>.5,value:buttons[i]||0}))};testUntil=performance.now()+ms;document.querySelector('#canvas')?.focus()};panel.append(b);return b;}
    button('TEST RT 50%',[0,0,0,0],{7:.5},6000);button('TEST LT 50%',[0,0,0,0],{6:.5},6000);
    button('TEST steer 40%',[.40,0,0,0],{7:.4},5000);button('TEST RB',[0,0,0,0],{5:1},400);
-   button('TEST Start',[0,0,0,0],{9:1},400);button('TEST Down',[0,0,0,0],{13:1},400);button('TEST A',[0,0,0,0],{0:1},400);button('TEST X',[0,0,0,0],{2:1},400);button('TEST RS',[0,0,.8,-.4],{},5000);if(new URLSearchParams(location.search).has('wall-haptic-test'))button('TEST wall',[0,0,0,0],{7:.2},7000).addEventListener('click',()=>{window.JoltTestWallRequested=true});
+   button('TEST Start',[0,0,0,0],{9:1},400);button('TEST Down',[0,0,0,0],{13:1},400);button('TEST A',[0,0,0,0],{0:1},400);button('TEST X',[0,0,0,0],{2:1},400);button('TEST RS',[0,0,.8,-.4],{},5000);if(window.JoltDev?.enabled!==false&&new URLSearchParams(location.search).has('wall-haptic-test'))button('TEST wall',[0,0,0,0],{7:.2},7000).addEventListener('click',()=>{window.JoltTestWallRequested=true});
    document.body.append(panel);
  }
 })();

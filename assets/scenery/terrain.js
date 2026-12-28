@@ -15,23 +15,117 @@
  const roadWidth=[-8.0,-7.50,-6.98,-6.78,-6.63,-6.48,...Array.from({length:13},(_,i)=>-6.28+12.56*i/12),6.48,6.63,6.78,6.98,7.50,8.0];
  function sampleOffset(i,d,f,dy=0){const a=offset(i,d),b=offset(i+1,d),x=a[0]+(b[0]-a[0])*f,z=a[2]+(b[2]-a[2])*f;return[x,height(x,z)+dy,z]}
  function roadBase(side){return .135*clamp((8-Math.abs(side))/1.02,0,1)}
- // One welded closed barrier ribbon. Adjacent segments share the same vertex indices,
- // so the collision mesh has no overlapping box ends or inward-facing steps.
+ // Matching physical and visual fence envelopes. A closed ribbon on both sides
+ // keeps the same safe shoulder clearance through every inside/outside bend.
+ const fence={near:8.36,far:8.84,center:8.60,bottom:-.5,top:2.32};
  function barrier(){
    const verts=[],indices=[];
-   for(let i=0;i<n;i++)for(const [d,y] of [[8.36,-.50],[8.36,3.30],[8.84,-.50],[8.84,3.30]])verts.push(offset(i,d,y));
-   for(let i=0;i<n;i++){
-     const a=i*4,b=((i+1)%n)*4;
-     const t=heading(i),inward=[t[1],0,-t[0]];
-     function face(ix,iy,ox,oy,normal){
-       const q=[a+ix,b+iy,b+oy,a+ox],u=verts[q[1]].map((v,k)=>v-verts[q[0]][k]),v=verts[q[2]].map((v,k)=>v-verts[q[0]][k]);
-       const cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
-       if(cross.reduce((sum,v,k)=>sum+v*normal[k],0)>0)indices.push(q[0],q[1],q[2],q[0],q[2],q[3]);
-       else indices.push(q[0],q[2],q[1],q[0],q[3],q[2]);
+   for(const side of [-1,1]){
+     const base=verts.length;
+     for(let i=0;i<n;i++)for(const [d,y] of [[fence.near,fence.bottom],[fence.near,fence.top],[fence.far,fence.bottom],[fence.far,fence.top]])verts.push(offset(i,side*d,y));
+     for(let i=0;i<n;i++){
+       const a=base+i*4,b=base+((i+1)%n)*4;
+       const t=heading(i),inward=[side*t[1],0,-side*t[0]];
+       function face(ix,iy,ox,oy,normal){
+         const q=[a+ix,b+iy,b+oy,a+ox],u=verts[q[1]].map((v,k)=>v-verts[q[0]][k]),v=verts[q[2]].map((v,k)=>v-verts[q[0]][k]);
+         const cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+         if(cross.reduce((sum,v,k)=>sum+v*normal[k],0)>0)indices.push(q[0],q[1],q[2],q[0],q[2],q[3]);
+         else indices.push(q[0],q[2],q[1],q[0],q[3],q[2]);
+       }
+       face(0,0,1,1,inward);face(2,2,3,3,inward.map(v=>-v));face(1,1,3,3,[0,1,0]);face(0,0,2,2,[0,-1,0]);
      }
-     face(0,0,1,1,inward);face(2,2,3,3,inward.map(v=>-v));face(1,1,3,3,[0,1,0]);face(0,0,2,2,[0,-1,0]);
    }
    return{verts,indices};
+ }
+ // The see-through mesh uses slim rails/wires rather than a solid, alpha-blended
+ // sheet. This avoids transparency sorting problems and preserves views of the hills.
+ // Return bounded pieces, suitable for culling a long fence at render time.
+ function fenceVisual(){
+   const chunks=[],up=[0,1,0];
+   for(const side of [-1,1])for(let start=0;start<n;start+=30){
+     const end=Math.min(start+30,n),groups={metal:[],wire:[],post:[],reflector:[]};
+     let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+     function quad(group,a,b,c,d,norm){
+       const u=b.map((v,k)=>v-a[k]),v=c.map((v,k)=>v-a[k]),cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+       if(cross.reduce((sum,v,k)=>sum+v*norm[k],0)<0)[b,d]=[d,b];
+       groups[group].push([a,b,c,d,norm]);
+       for(const p of [a,b,c,d]){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);}
+     }
+     for(let i=start;i<end;i++){
+       const h=heading(i),normal=[side*h[1],0,-side*h[0]],other=normal.map(v=>-v);
+       const p=(f,d,y)=>sampleOffset(i,side*d,f,y);
+       const beam=(low,high,near,far,group,f0=0,f1=1)=>{
+         const a=p(f0,near,low),b=p(f1,near,low),c=p(f1,near,high),d=p(f0,near,high),e=p(f0,far,low),f=p(f1,far,low),g=p(f1,far,high),k=p(f0,far,high);
+         quad(group,a,b,c,d,normal);quad(group,e,k,g,f,other);quad(group,d,c,g,k,up);
+       };
+       // Brushed lower safety rail and slim top edge; the intervening wires
+       // intentionally leave most of the view unobstructed.
+       beam(.36,.62,8.45,8.70,'metal');beam(2.24,2.32,8.51,8.67,'metal');
+       for(const y of [.80,1.08,1.36,1.64,1.92]){
+         const a=p(0,8.57,y-.014),b=p(1,8.57,y-.014),c=p(1,8.57,y+.014),d=p(0,8.57,y+.014);
+         quad('wire',a,b,c,d,normal);quad('wire',d,c,b,a,other);
+       }
+       for(const fraction of [.2,.4,.6,.8]){
+         const f0=fraction-.0035,f1=fraction+.0035;
+         const a=p(f0,8.57,.62),b=p(f1,8.57,.62),c=p(f1,8.57,2.24),d=p(f0,8.57,2.24);
+         quad('wire',a,b,c,d,normal);quad('wire',d,c,b,a,other);
+       }
+       // Square post, aligned to terrain and common rail endpoints.
+       const next=(i+1)%n,length3=Math.hypot(points[next][0]-points[i][0],points[next][1]-points[i][1]);
+       const width=Math.min(.08,.12/Math.max(.6,length3));
+       beam(-.14,2.35,8.46,8.73,'post',0,width);
+       const a=p(0,8.46,-.14),b=p(0,8.73,-.14),c=p(0,8.73,2.35),d=p(0,8.46,2.35);
+       const back=[-h[0],0,-h[1]];quad('post',a,b,c,d,back);
+       // Small warm-white retroreflectors on posts break the monotone steel at a distance.
+       if(i%3===0){
+         const a=p(.005,8.442,.50),b=p(width*.80,8.442,.50),c=p(width*.80,8.442,.57),d=p(.005,8.442,.57);
+         quad('reflector',a,b,c,d,normal);
+       }
+     }
+     chunks.push({groups,x:(minX+maxX)/2,z:(minZ+maxZ)/2,radius:Math.hypot(maxX-minX,maxZ-minZ)/2});
+   }
+   return chunks;
+ }
+ const random=n=>{const v=Math.sin(n*127.1+311.7)*43758.5453;return v-Math.floor(v)};
+ // The exact same transform data feeds visible tree meshes and physical trunks.
+ // Clear the asphalt, fence, yard and nearby specimens before accepting a tree.
+ let treeCache=null;
+ function trackTrees(){
+   if(treeCache)return treeCache;
+   const trees=[];
+   function tree(i,side,seed,dist){
+     const [x,y,z]=offset(i,side*dist,0);
+     if(x<x0+2||x>x0+(nx-1)*step-2||z<z0+2||z>z0+(nz-1)*step-2||Math.abs(x)<116&&Math.abs(z)<146||distance(x,z)<13.5||trees.some(t=>Math.hypot(t.x-x,t.z-z)<4.5))return;
+     const style=random(seed),type=style<.54?'pine':style<.85?'olive':'acacia',scale=.78+random(seed+1)*.82;
+     const sy=scale*(.9+.16*random(seed+2)),yaw=random(seed+9)*360;
+     const [trunkRadius,trunkHeight]=type==='pine'?[.30,5.25]:type==='olive'?[.47,2.30]:[.33,2.05];
+     trees.push({x,y:y-.14,z,type,scale,sy,yaw,radius:trunkRadius*scale,height:trunkHeight*sy});
+   }
+   for(let i=0;i<n;i+=5)for(const side of [-1,1]){
+     const seed=i*7+side*25;
+     tree(i,side,seed,16+random(seed)*15);
+     if(i%10===0)tree(i,side,seed+47,35+random(seed+3)*22);
+     if(i%20===0)tree(i+2,side,seed+133,25+random(seed+5)*25);
+   }
+   return treeCache=trees;
+ }
+ function treeCollision(){
+   const verts=[],indices=[];
+   for(const t of trackTrees()){
+     const start=verts.length,sides=10,bottom=t.y-.3,top=t.y+t.height;
+     for(let i=0;i<sides;i++){const a=i*2*Math.PI/sides,x=Math.cos(a),z=Math.sin(a);verts.push([t.x+x*t.radius,bottom,t.z+z*t.radius],[t.x+x*t.radius*.68,top,t.z+z*t.radius*.68]);}
+     const lo=verts.length;verts.push([t.x,bottom,t.z]);const hi=verts.length;verts.push([t.x,top,t.z]);
+     for(let i=0;i<sides;i++){
+       const a=start+2*i,b=start+2*((i+1)%sides);
+       indices.push(a,a+1,b+1,a,b+1,b,lo,a,b,hi,b+1,a+1);
+     }
+   }
+   return{verts,indices};
+ }
+ function nearestIndex(x,z){
+   let index=d.start,best=Infinity;
+   for(let i=0;i<n;i++){const p=points[i],q=(x-p[0])**2+(z-p[1])**2;if(q<best){index=i;best=q;}}
+   return index;
  }
  const cache={track:null,desert:null};
  function addShape(jolt,bodyInterface,shape,friction){
@@ -68,7 +162,7 @@
       const up=(ab[2]-aa[2])*(ac[0]-aa[0])-(ab[0]-aa[0])*(ac[2]-aa[2]);
       if(up>0)ri.push(a,b,c,b,e,c);else ri.push(a,c,b,b,c,e);
     }
-    nativeMesh(jolt,bi,rv,ri,1.0,track);const wall=barrier();nativeMesh(jolt,bi,wall.verts,wall.indices,.06,track);cache.track=track;document.documentElement.dataset.joltTrackShapeCache="built";document.documentElement.dataset.joltTerrain=JSON.stringify({height:true,road:true,length:d.length,grassFriction:.4,asphaltFriction:1,weldedBarrier:true,barrierTriangles:wall.indices.length/3});
+    nativeMesh(jolt,bi,rv,ri,1.0,track);const wall=barrier();nativeMesh(jolt,bi,wall.verts,wall.indices,.06,track);const forest=treeCollision();nativeMesh(jolt,bi,forest.verts,forest.indices,.42,track);cache.track=track;document.documentElement.dataset.joltTrackShapeCache="built";document.documentElement.dataset.joltTerrain=JSON.stringify({height:true,road:true,length:d.length,grassFriction:.4,asphaltFriction:1,weldedBarrier:true,barrierSides:2,barrierTriangles:wall.indices.length/3,treeColliders:trackTrees().length});
     return true;
    }catch(e){console.error('Terrain collision:',e);return false;}
  }
@@ -85,5 +179,5 @@
     catch(e){for(const item of list)try{item.shape.Release()}catch{}throw e;}
   }
  }
- window.JoltTerrain={attachDesertSteps:attachDesertCached,attachDesert(jolt,bodyPtr){for(const _ of attachDesertCached(jolt,bodyPtr)){}},height,heading,offset,sampleOffset,curb,roadBase,distance,points,length:d.length,start:d.start,attach,barrier};
+ window.JoltTerrain={attachDesertSteps:attachDesertCached,attachDesert(jolt,bodyPtr){for(const _ of attachDesertCached(jolt,bodyPtr)){}},height,heading,offset,sampleOffset,curb,roadBase,distance,points,length:d.length,start:d.start,attach,barrier,fence,fenceVisual,trackTrees,treeCollision,nearestIndex};
 })();
