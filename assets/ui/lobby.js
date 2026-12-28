@@ -123,7 +123,7 @@ function displayRows(box){
 function formatTime(v){const t=Math.max(0,Number(v)||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+'.'+Math.floor((t%1)*10)}
 function render(){
  restoreSettings();root.replaceChildren();let wrap=el('div',undefined,'shell');root.append(wrap);
- let brand=el('div',undefined,'brand');brand.append(el('span','DESERT ROSE · DRIVE LAB'),el('small','RACING / 0.89'));wrap.append(brand);
+ let brand=el('div',undefined,'brand');brand.append(el('span','DESERT ROSE · DRIVE LAB'),el('small','RACING / 0.90'));wrap.append(brand);
  if(screen==='home'){
    wrap.append(el('h1','Выбери режим'),el('p','Свободная дорога. Твоя машина. Твои правила.'));
    const choices=el('div',undefined,'choices');

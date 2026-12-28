@@ -97,3 +97,6 @@ body.jolt-clean.jolt-settings #jolt-lobby #jolt-volume,body.jolt-clean.jolt-sett
 }
 
 body.jolt-clean.jolt-settings #jolt-lobby #jolt-live-status,body.jolt-clean.jolt-settings #jolt-lobby #jolt-debug{display:block!important;position:relative!important;inset:auto!important;width:100%!important;max-width:100%;margin:0!important;transform:none!important;z-index:auto!important;background:#25343b!important;border:1px solid #45535c!important;border-radius:8px!important;padding:12px!important;color:#e5f6ff!important}
+
+/* Keep the in-race menu below the fixed canvas speedometer and nitro separate. */
+#jolt-menu-btn{top:199px;left:15px;z-index:8}

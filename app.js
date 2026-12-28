@@ -16062,7 +16062,7 @@ void main(){
             kji_Intrinsics_throwUninitializedPropertyAccessException($rt_s(318));
             var$4 = null;
         }
-        var$1.$draw1(var$4, 12.0, 10.0, jl_Math_min0(1050.0, cbg_Gdx_graphics.$getWidth0() - 24.0), 65.0);
+        if(!window.JoltLobby)var$1.$draw1(var$4, 12.0, 10.0, jl_Math_min0(1050.0, cbg_Gdx_graphics.$getWidth0() - 24.0), 65.0);
         var$1 = $this.$hud;
         if (var$1 === null) {
             kji_Intrinsics_throwUninitializedPropertyAccessException($rt_s(317));
@@ -16109,7 +16109,7 @@ void main(){
             kji_Intrinsics_throwUninitializedPropertyAccessException($rt_s(318));
             var$4 = null;
         }
-        var$1.$draw1(var$4, cbg_Gdx_graphics.$getWidth0() - 218.0, cbg_Gdx_graphics.$getHeight0() - 86.0, 205.0, 46.0);
+        if(!window.JoltLobby)var$1.$draw1(var$4, cbg_Gdx_graphics.$getWidth0() - 218.0, cbg_Gdx_graphics.$getHeight0() - 86.0, 205.0, 46.0);
         var$1 = $this.$hud;
         if (var$1 === null) {
             kji_Intrinsics_throwUninitializedPropertyAccessException($rt_s(317));
@@ -16132,7 +16132,7 @@ void main(){
             kji_Intrinsics_throwUninitializedPropertyAccessException($rt_s(317));
             var$4 = null;
         }
-        var$1.$draw2(var$4, $rt_s(350), cbg_Gdx_graphics.$getWidth0() - 203.0, cbg_Gdx_graphics.$getHeight0() - 53.0);
+        if(!window.JoltLobby)var$1.$draw2(var$4, $rt_s(350), cbg_Gdx_graphics.$getWidth0() - 203.0, cbg_Gdx_graphics.$getHeight0() - 53.0);
         var$1 = $this.$font;
         if (var$1 === null) {
             kji_Intrinsics_throwUninitializedPropertyAccessException($rt_s(316));
@@ -16243,7 +16243,7 @@ void main(){
             kji_Intrinsics_throwUninitializedPropertyAccessException($rt_s(317));
             var$4 = null;
         }
-        var$1.$draw2(var$4, $rt_s(360), 24.0, 62.0);
+        if(!window.JoltLobby)var$1.$draw2(var$4, $rt_s(360), 24.0, 62.0);
         var$1 = $this.$font;
         if (var$1 === null) {
             kji_Intrinsics_throwUninitializedPropertyAccessException($rt_s(316));
@@ -16258,7 +16258,7 @@ void main(){
         var$5 = !$this.$driveAudio.$getMuted() ? $rt_s(361) : $rt_s(362);
         var$23 = jl_StringBuilder__init_();
         jl_StringBuilder_append(jl_StringBuilder_append(var$23, $rt_s(363)), var$5);
-        var$1.$draw2(var$4, jl_StringBuilder_toString(var$23), 24.0, 36.0);
+        if(!window.JoltLobby)var$1.$draw2(var$4, jl_StringBuilder_toString(var$23), 24.0, 36.0);
         var$1 = $this.$hud;
         if (var$1 === null) {
             kji_Intrinsics_throwUninitializedPropertyAccessException($rt_s(317));
@@ -64437,7 +64437,7 @@ $rt_stringPool(["Can\'t enter monitor from another thread synchronously", "Dispo
 "LowSurrogates", "PrivateUseArea", "CJKCompatibilityIdeographs", "AlphabeticPresentationForms", "ArabicPresentationForms-A", "VariationSelectors", "VerticalForms", "CombiningHalfMarks", "CJKCompatibilityForms", "SmallFormVariants", "ArabicPresentationForms-B", "HalfwidthandFullwidthForms", "all", "Specials", "Cn", "IsL", "Lu", "Ll", "Lt", "Lm", "Lo", "IsM", "Mn", "Me", "Mc", "N", "Nd", "Nl", "No", "IsZ", "Zs", "Zl", "Zp", "IsC", "Cc", "Cf", "Co", "Cs", "IsP", "Pd", "Ps", "Pe", "Pc", "Po", "IsS", "Sm", "Sc",
 "Sk", "So", "Pi", "Pf", "AheadFSet", "NonCapJointSet", "PosLookaheadJointSet", "NegLookaheadJointSet", "Capacity is negative: ", "object cannot be null.", "objects cannot be null.", "singletonList(...)", "elements", "charsetName is null", "Should never been thrown", "PosBehindJointSet", "Replacement preconditions do not hold", "Action must be non-null", "US-ASCII", "GL_EXT_texture_filter_anisotropic", "New data must have the same managed status as the old data", "decomposed char:", "NegBehindJointSet", "frame",
 "0", "glGetFloat not supported by WebGL backend", "glGetInteger not supported by WebGL backend", "GL error: ", "a_position", "a_texCoord", "a_normal", "a_color", "a_tangent", "a_binormal", "a_boneWeight", "<Quant>", "interface ", "class ", " is not subtype of ", "Should implement listener", "//", "WEB_SCRIPT_PATH", ".js", "JMultiplatform ", " is not set", "OnInit", "Failed to load javascript: ", "driveAudio", "camera", "fonts/hud.fnt", "font", "hud", "hudBackground", "environment", "JoltDriveLab", "Skybox could not load",
-"iterator(...)", "next(...)", "car/ferrari-body.g3dj", "fl", "fr", "rl", "rr", "car/ferrari-", ".g3dj", "Model fallback", "asphalt", "paint", "red curb", "tireEffects", "initialization failed", "init", "Loading Jolt Physics...", "tuningMenu", "chassis", "transform", "cabin", "hood", "trim", "wheels", "hubs", "treads", "batch", "JOLT DRIVE LAB 0.88", "Настройка  [O]", " км/ч", "Передача ", "    ", " об/мин", "Пробуксовка ~", " км/ч   Занос ", "BURNOUT / DONUT", "ПРОБУКСОВКА", "ДРИФТ", "W газ   S тормоз / назад   Space ручник   Shift нитро   C камера   R сброс",
+"iterator(...)", "next(...)", "car/ferrari-body.g3dj", "fl", "fr", "rl", "rr", "car/ferrari-", ".g3dj", "Model fallback", "asphalt", "paint", "red curb", "tireEffects", "initialization failed", "init", "Loading Jolt Physics...", "tuningMenu", "chassis", "transform", "cabin", "hood", "trim", "wheels", "hubs", "treads", "batch", "DESERT ROSE 0.90", "Настройка  [O]", " км/ч", "Передача ", "    ", " об/мин", "Пробуксовка ~", " км/ч   Занос ", "BURNOUT / DONUT", "ПРОБУКСОВКА", "ДРИФТ", "W газ   S тормоз / назад   Space ручник   Shift нитро   C камера   R возврат",
 "ВКЛ", "ВЫКЛ", "F трасса   H шоссе   P полигон   W+S + A/D пончики   T/Y/U тесты   M звук ", "Jolt native/WASM load failed", "part(...)", "config", "mtl", "GL_ARB_framebuffer_object", "GL_EXT_framebuffer_object", "com.badlogic.gdx.backends.lwjgl3.Lwjgl3GLES20", "texture width and height must be square when using mipmapping.", "AtomicFSet", "This buffer is not allocated in linear memory and does not wrap native JS buffer", "Binary", "b", "Directory", "touchDown", "touchUp", "touchDragged", "mouseMoved", "enter", "exit",
 "scrolled", "keyDown", "keyUp", "keyTyped", "none", "table", "cell", "actor", "/*", "\\t", "\\n", "\\r", "\\\\", "\\\"", "json", "javascript", "minimal", "^[a-zA-Z_$][a-zA-Z_$0-9]*$", "^[^\":,}/ ][^:]*$", "^[^\":,{\\[\\]/ ][^}\\],]*$", "UTF-8", "<MultiLine $>", "<this>", "asList(...)", "Loading asset: ", "Unsupported asset type ", "Loading script: ", "Script download failed: ", "autoShapeType must be true to use this method.", "Call end() before beginning a new shape batch.", "begin must be called first.", "autoShapeType must be enabled.",
 "Must call begin(ShapeType.", ").", ") or begin(ShapeType.", "You need to complete your cubemap data before using it", "CUSTOM", "Static", "Kinematic", "Dynamic", "a", "Mark(a=", ", b=", "step", "Step must be positive, was: ", "GLVersion", "OpenGL ES (\\d(\\.\\d){0,2})", "WebGL (\\d(\\.\\d){0,2})", "(\\d(\\.\\d){0,2})", "Invalid version string: ", "\\.", "libGDX GL", "Error parsing number: ", ", assuming: ", "PRELOAD_LOADING_ASSETS", "PRELOAD_ASSETS", "Index ", "preload.txt", "Step must be non-zero.", "Step must be greater than Int.MIN_VALUE to avoid overflow on negation.",
