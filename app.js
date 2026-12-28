@@ -14142,6 +14142,13 @@ l_DriveGame_winterModel = ($this,g) => {
  const model=cbgggu_ModelBuilder_end(b),instance=cbggg_ModelInstance__init_(model);
  return {model,instance,bounds:g.bounds,lod:g.lod,key:g.key||g.tile.key,triangles:n/3};
 },
+l_DriveGame_winterWheelPaint = (wheel,enabled) => {
+ if(!wheel||wheel.$winterPaint===enabled)return;
+ const materials=wheel.$materials0;if(!materials)return;
+ if(!wheel.$wheelOriginalColors){wheel.$wheelOriginalColors=[];for(let i=0;i<materials.$size0;i++){const m=materials.$get(i),dif=cbggg_Attributes_get(m,cbggga_ColorAttribute_Diffuse);if(dif){const c=dif.$color2;wheel.$wheelOriginalColors.push({m,dif,c:[c.$r,c.$g,c.$b,c.$a]});}}}
+ for(const a of wheel.$wheelOriginalColors){const n=$rt_ustr(a.m.$id1).toLowerCase(),tire=n==="tyre"||n==="tires"||n==="black";if(enabled)a.dif.$color2.$set11(...(tire?[.93,.96,.985,1]:[.80,.84,.88,1]));else a.dif.$color2.$set11(...a.c);}
+ wheel.$winterPaint=enabled;
+},
 l_DriveGame_winterMaterials = $this => {
  if($this.$winterMaterials)return;
  const m={},color=(id,r,g,b,spec=null,em=null)=>{const a=cbggg_Material__init_7($rt_str(id));cbggg_Attributes_set(a,cbggga_ColorAttribute_createDiffuse(cbgg_Color__init_(r,g,b,1)));cbggga_ColorAttribute_$callClinit();
@@ -15789,6 +15796,7 @@ l_DriveGame_render = $this => {
             }
             l_SkyBox_render(var$1, var$4);
         }
+        for(const wheel of $this.$wheels.data)l_DriveGame_winterWheelPaint(wheel,!!$this.$winterMode);
         var$1 = $this.$batch;
         if (var$1 === null) {
             kji_Intrinsics_throwUninitializedPropertyAccessException($rt_s(348));
@@ -16052,7 +16060,7 @@ l_DriveGame_render = $this => {
             for(let i=0;i<materials.$size0;i++){const m=materials.$get(i);if($rt_ustr(m.$id1)==='Body_Color'){const dif=cbggg_Attributes_get(m,cbggga_ColorAttribute_Diffuse);if(dif)dif.$color2.$set11(e.color[0],e.color[1],e.color[2],1);}}
             return{car,wheels:$this.$wheels.data.map(w=>cbggg_ModelInstance__init_(w.$model0))};});}
           for(let i=0;i<entries.length;i++){const e=entries[i],r=$this.$rivalModels[i];if($this.$desertMode&&Math.hypot(e.body[12]-viewPosition.$x,e.body[14]-viewPosition.$z)>360)continue;r.car.$transform0.$val.data.set(e.body);$this.$batch.$render0(r.car,$this.$environment0);
-            for(let k=0;k<4;k++){r.wheels[k].$transform0.$val.data.set(e.wheels[k]);if($p.$config.$buggy){const scale=window.JoltVehicleSelect.scale(k);r.wheels[k].$transform0.$scale(scale,scale,scale);}$this.$batch.$render0(r.wheels[k],$this.$environment0);}}
+            for(let k=0;k<4;k++){l_DriveGame_winterWheelPaint(r.wheels[k],!!$this.$winterMode);r.wheels[k].$transform0.$val.data.set(e.wheels[k]);if($p.$config.$buggy){const scale=window.JoltVehicleSelect.scale(k);r.wheels[k].$transform0.$scale(scale,scale,scale);}$this.$batch.$render0(r.wheels[k],$this.$environment0);}}
         }
         var$1 = $this.$batch;
         if (var$1 === null) {
@@ -51732,10 +51740,10 @@ let l_TireEffects__init_ = ($this, $camera) => {
     $this.$shadowVerts = $rt_createFloatArray(30);
     $this.$smokeTexture = cbgg_Texture__init_5(cbg_Gdx_files.$internal($rt_s(1016)));
     $this.$group0 = cbgggd_CameraGroupStrategy__init_0($this.$camera2);
-    $this.$decals = cbgggd_DecalBatch__init_0(144, $this.$group0);
+    $this.$decals = cbgggd_DecalBatch__init_0(280, $this.$group0);
     var$2 = 0;
-    var$3 = $rt_createArray(l_TireEffects$Particle, 128);
-    while (var$2 < 128) {
+    var$3 = $rt_createArray(l_TireEffects$Particle, 240);
+    while (var$2 < 240) {
         var$7 = var$3.data;
         var$6 = new l_TireEffects$Particle;
         var$8 = cbgggd_Decal_newDecal0(1.0, 1.0, cbggg_TextureRegion__init_($this.$smokeTexture), 1);
@@ -51745,7 +51753,7 @@ let l_TireEffects__init_ = ($this, $camera) => {
         var$2 = var$2 + 1 | 0;
     }
     $this.$particles = var$3;
-    $this.$sandPlumeTexture=cbgg_Texture__init_5(cbg_Gdx_files.$internal($rt_str("fx/sand-plume.png")));$this.$sandPlumeTexture.$setFilter(cbgg_Texture$TextureFilter_Linear,cbgg_Texture$TextureFilter_Linear);$this.$sandPlumeRegion=cbggg_TextureRegion__init_($this.$sandPlumeTexture);$this.$plainSmokeRegion=cbggg_TextureRegion__init_($this.$smokeTexture);$this.$iceChipTexture=cbgg_Texture__init_5(cbg_Gdx_files.$internal($rt_str("fx/ice-chip.png")));$this.$iceChipTexture.$setFilter(cbgg_Texture$TextureFilter_Linear,cbgg_Texture$TextureFilter_Linear);$this.$iceChipRegion=cbggg_TextureRegion__init_($this.$iceChipTexture);$this.$airDust=[];
+    $this.$sandPlumeTexture=cbgg_Texture__init_5(cbg_Gdx_files.$internal($rt_str("fx/sand-plume.png")));$this.$sandPlumeTexture.$setFilter(cbgg_Texture$TextureFilter_Linear,cbgg_Texture$TextureFilter_Linear);$this.$sandPlumeRegion=cbggg_TextureRegion__init_($this.$sandPlumeTexture);$this.$plainSmokeRegion=cbggg_TextureRegion__init_($this.$smokeTexture);$this.$iceChipTexture=cbgg_Texture__init_5(cbg_Gdx_files.$internal($rt_str("fx/ice-chip.png")));$this.$iceChipTexture.$setFilter(cbgg_Texture$TextureFilter_Linear,cbgg_Texture$TextureFilter_Linear);$this.$iceChipRegion=cbggg_TextureRegion__init_($this.$iceChipTexture);$this.$snowPlumeTexture=cbgg_Texture__init_5(cbg_Gdx_files.$internal($rt_str("fx/snow-plume.png")));$this.$snowPlumeTexture.$setFilter(cbgg_Texture$TextureFilter_Linear,cbgg_Texture$TextureFilter_Linear);$this.$snowPlumeRegion=cbggg_TextureRegion__init_($this.$snowPlumeTexture);$this.$airDust=[];
     for(const [name,file] of [["Fire","cinematic-fire.png"],["Smoke","cinematic-smoke.png"]]){const tex=cbgg_Texture__init_5(cbg_Gdx_files.$internal($rt_str("fx/"+file)));tex.$setFilter(cbgg_Texture$TextureFilter_Linear,cbgg_Texture$TextureFilter_Linear);$this["$cinema"+name+"Texture"]=tex;$this["$cinema"+name+"Region"]=cbggg_TextureRegion__init_(tex);}
     if (!$this.$shader2.$isCompiled()) {
         var$6 = $this.$shader2.$getLog();
@@ -51950,18 +51958,18 @@ l_TireEffects_draw = ($this, $p, $dt, rivals=[]) => {
     }
     const winterMode=!!window.JoltWinter?.active;
     if(winterMode){
-      const clocks=$this.$winterWheelClock||($this.$winterWheelClock=[0,0,0,0]);let powderCount=0,chipCount=0;
+      const clocks=$this.$winterWheelClock||($this.$winterWheelClock=[0,0,0,0]);let powderCount=0,chipCount=0;const quality=window.JoltWinterQuality?.level?.()||0,budget=[228,172,108][quality]??172;let live=$this.$particles.data.reduce((n,p)=>n+(l_TireEffects$Particle_getAge(p)<l_TireEffects$Particle_getLife(p)?1:0),0);
       for(let i=0;i<4;i++){const w=l_DrivePhysics_wheelSlipState($p,i);
         if(!w){clocks[i]=0;continue}const kind=window.JoltWinter.surface(w.x,w.z),moving=Math.abs(w.along),slip=Math.hypot(w.side,w.slip),energy=Math.min(1,moving*.028+slip*.14);
         if(energy<.11||kind==='ice'&&slip<.45&&moving<14){clocks[i]=0;continue;}
-        clocks[i]+=$dt;const delay=(kind==='ice'?.135:.105)-.058*energy;if(clocks[i]<delay)continue;const count=Math.min(3,Math.floor(clocks[i]/delay)+(energy>.62?1:0));clocks[i]%=delay;
-        for(let j=0;j<count;j++){const part=$this.$particles.data.find(p=>l_TireEffects$Particle_getAge(p)>=l_TireEffects$Particle_getLife(p));if(!part)break;
-          const grain=kind==='ice'||j===1&&energy>.4,back=Math.sign(w.along||1),outer=(w.x-$this.$carPos.$x)*w.sx+(w.z-$this.$carPos.$z)*w.sz>=0?1:-1;
-          part.$winterKind=grain?(kind==='ice'?'ice':'chunk'):'powder';part.$waterSplash=false;part.$winterSize=grain?.045+Math.random()*.09:.24+Math.random()*.18;
-          l_TireEffects$Particle_setAge(part,0);l_TireEffects$Particle_setLife(part,grain?.43+.36*energy:.80+.62*energy);l_TireEffects$Particle_setDust(part,1);
+        clocks[i]+=$dt;const delay=(kind==='ice'?.135:.083)-.044*energy;if(clocks[i]<delay)continue;const count=Math.min(3,Math.floor(clocks[i]/delay)+(energy>.62?1:0));clocks[i]%=delay;
+        for(let j=0;j<count&&live<budget;j++){const part=$this.$particles.data.find(p=>l_TireEffects$Particle_getAge(p)>=l_TireEffects$Particle_getLife(p));if(!part)break;live++;
+          const grain=kind==='ice'||j===2&&energy>.4,back=Math.sign(w.along||1),outer=(w.x-$this.$carPos.$x)*w.sx+(w.z-$this.$carPos.$z)*w.sz>=0?1:-1;
+          part.$winterKind=grain?(kind==='ice'?'ice':'chunk'):'powder';part.$waterSplash=false;part.$winterSize=grain?.045+Math.random()*.09:.40+Math.random()*.32;
+          l_TireEffects$Particle_setAge(part,0);l_TireEffects$Particle_setLife(part,grain?.43+.36*energy:1.55+1.05*energy);l_TireEffects$Particle_setDust(part,1);
           l_TireEffects$Particle_getPos(part).$set7(w.x,w.y+.13,w.z);
           const kick=(2.0+4.0*energy+Math.min(3,w.spin*.17))*(.8+Math.random()*.45),side=outer*(.6+1.6*energy)-Math.max(-2,Math.min(2,w.side*.24));
-          l_TireEffects$Particle_getVel(part).$set7(-w.lx*back*kick+w.sx*side,grain?1.8+Math.random()*1.7:.6+1.3*energy,-w.lz*back*kick+w.sz*side);if(grain)chipCount++;else powderCount++;
+          l_TireEffects$Particle_getVel(part).$set7(-w.lx*back*kick+w.sx*side,grain?1.8+Math.random()*1.7:.65+1.75*energy,-w.lz*back*kick+w.sz*side);if(grain)chipCount++;else powderCount++;
         }
       }document.documentElement.dataset.joltWinterWheelSpray=JSON.stringify({powder:powderCount,chips:chipCount});
     }
@@ -52052,8 +52060,8 @@ l_TireEffects_draw = ($this, $p, $dt, rivals=[]) => {
                 $decal.$setPosition0(l_TireEffects$Particle_getPos($particle));
                 $decal.$setScale($particle.$waterSplash?($particle.$dropSize||.08)*(1.+.18*$t):0.28 + $t * ($this.$carPos.$x>1500?6.0:snowParticle?2.6:1.35));
                 if($particle.$winterKind){const type=$particle.$winterKind,grain=type!=="powder";
-                  $decal.$setTextureRegion(grain?$this.$iceChipRegion:$this.$sandPlumeRegion);$particle.$winterRegionBound=true;
-                  $decal.$setScale(grain?$particle.$winterSize*(1-.18*$t):$particle.$winterSize+$t*3.1);
+                  $decal.$setTextureRegion(grain?$this.$iceChipRegion:$this.$snowPlumeRegion);$particle.$winterRegionBound=true;
+                  $decal.$setScale(grain?$particle.$winterSize*(1-.18*$t):$particle.$winterSize+5.0*Math.pow($t,.78));
                 }else if($particle.$winterRegionBound){$decal.$setTextureRegion($this.$plainSmokeRegion);$particle.$winterRegionBound=false;}
                 if($particle.$waterSplash){
                   // Generate a 32x32 transparent droplet with a darker rim and
@@ -52075,7 +52083,7 @@ l_TireEffects_draw = ($this, $p, $dt, rivals=[]) => {
                 }else if($particle.$waterRegionBound){$decal.$setTextureRegion($this.$plainSmokeRegion);$particle.$waterRegionBound=false;}
                 $decal.$lookAt1($this.$camera2.$position9, $this.$camera2.$up);
                 if($particle.$waterSplash)$decal.$setColor0(.84,.94,1.,.60*Math.sin(Math.PI*$t)*(1.-.25*$t));
-                else if($particle.$winterKind){const grain=$particle.$winterKind!=="powder";$decal.$setColor0(grain?.82:.94,grain?.95:.97,1.,(grain?.95:.83)*Math.sin(Math.PI*$t));}
+                else if($particle.$winterKind){const grain=$particle.$winterKind!=="powder";$decal.$setColor0(grain?.82:.94,grain?.95:.97,1.,grain?.95*Math.sin(Math.PI*$t):.88*Math.min(1,l_TireEffects$Particle_getAge($particle)/.10)*Math.pow(1-$t,.75));}
                 else if (!l_TireEffects$Particle_getDust($particle))
                     $decal.$setColor0(0.7799999713897705, 0.800000011920929, 0.8199999928474426, $opacity);
                 else if(snowParticle)$decal.$setColor0(.91,.95,1.,$opacity);
@@ -52175,7 +52183,7 @@ l_TireEffects_dispose = $this => {
     $this.$shadowShader.$dispose();if($this.$rutMesh){$this.$rutMesh.$dispose();$this.$rutShader.$dispose();}
     $this.$decals.$dispose();
     $this.$group0.$dispose();
-    $this.$smokeTexture.$dispose();for(const name of ['Fire','Smoke'])$this['$cinema'+name+'Texture']?.$dispose();if($this.$iceChipTexture)$this.$iceChipTexture.$dispose();if($this.$sandPlumeTexture)$this.$sandPlumeTexture.$dispose();if($this.$waterDropTexture)$this.$waterDropTexture.$dispose();
+    $this.$smokeTexture.$dispose();for(const name of ['Fire','Smoke'])$this['$cinema'+name+'Texture']?.$dispose();if($this.$snowPlumeTexture)$this.$snowPlumeTexture.$dispose();if($this.$iceChipTexture)$this.$iceChipTexture.$dispose();if($this.$sandPlumeTexture)$this.$sandPlumeTexture.$dispose();if($this.$waterDropTexture)$this.$waterDropTexture.$dispose();
     $this.$mesh4.$dispose();
     $this.$shader2.$dispose();
 },
@@ -64713,7 +64721,7 @@ $rt_stringPool(["Can\'t enter monitor from another thread synchronously", "Dispo
 "LowSurrogates", "PrivateUseArea", "CJKCompatibilityIdeographs", "AlphabeticPresentationForms", "ArabicPresentationForms-A", "VariationSelectors", "VerticalForms", "CombiningHalfMarks", "CJKCompatibilityForms", "SmallFormVariants", "ArabicPresentationForms-B", "HalfwidthandFullwidthForms", "all", "Specials", "Cn", "IsL", "Lu", "Ll", "Lt", "Lm", "Lo", "IsM", "Mn", "Me", "Mc", "N", "Nd", "Nl", "No", "IsZ", "Zs", "Zl", "Zp", "IsC", "Cc", "Cf", "Co", "Cs", "IsP", "Pd", "Ps", "Pe", "Pc", "Po", "IsS", "Sm", "Sc",
 "Sk", "So", "Pi", "Pf", "AheadFSet", "NonCapJointSet", "PosLookaheadJointSet", "NegLookaheadJointSet", "Capacity is negative: ", "object cannot be null.", "objects cannot be null.", "singletonList(...)", "elements", "charsetName is null", "Should never been thrown", "PosBehindJointSet", "Replacement preconditions do not hold", "Action must be non-null", "US-ASCII", "GL_EXT_texture_filter_anisotropic", "New data must have the same managed status as the old data", "decomposed char:", "NegBehindJointSet", "frame",
 "0", "glGetFloat not supported by WebGL backend", "glGetInteger not supported by WebGL backend", "GL error: ", "a_position", "a_texCoord", "a_normal", "a_color", "a_tangent", "a_binormal", "a_boneWeight", "<Quant>", "interface ", "class ", " is not subtype of ", "Should implement listener", "//", "WEB_SCRIPT_PATH", ".js", "JMultiplatform ", " is not set", "OnInit", "Failed to load javascript: ", "driveAudio", "camera", "fonts/hud.fnt", "font", "hud", "hudBackground", "environment", "JoltDriveLab", "Skybox could not load",
-"iterator(...)", "next(...)", "car/ferrari-body.g3dj", "fl", "fr", "rl", "rr", "car/ferrari-", ".g3dj", "Model fallback", "asphalt", "paint", "red curb", "tireEffects", "initialization failed", "init", "Loading Jolt Physics...", "tuningMenu", "chassis", "transform", "cabin", "hood", "trim", "wheels", "hubs", "treads", "batch", "DESERT ROSE 1.00", "Настройка  [O]", " км/ч", "Передача ", "    ", " об/мин", "Пробуксовка ~", " км/ч   Занос ", "BURNOUT / DONUT", "ПРОБУКСОВКА", "ДРИФТ", "W газ   S тормоз / назад   Space ручник   Shift нитро   C камера   R возврат",
+"iterator(...)", "next(...)", "car/ferrari-body.g3dj", "fl", "fr", "rl", "rr", "car/ferrari-", ".g3dj", "Model fallback", "asphalt", "paint", "red curb", "tireEffects", "initialization failed", "init", "Loading Jolt Physics...", "tuningMenu", "chassis", "transform", "cabin", "hood", "trim", "wheels", "hubs", "treads", "batch", "DESERT ROSE 1.01", "Настройка  [O]", " км/ч", "Передача ", "    ", " об/мин", "Пробуксовка ~", " км/ч   Занос ", "BURNOUT / DONUT", "ПРОБУКСОВКА", "ДРИФТ", "W газ   S тормоз / назад   Space ручник   Shift нитро   C камера   R возврат",
 "ВКЛ", "ВЫКЛ", "F трасса   H шоссе   P полигон   W+S + A/D пончики   T/Y/U тесты   M звук ", "Jolt native/WASM load failed", "part(...)", "config", "mtl", "GL_ARB_framebuffer_object", "GL_EXT_framebuffer_object", "com.badlogic.gdx.backends.lwjgl3.Lwjgl3GLES20", "texture width and height must be square when using mipmapping.", "AtomicFSet", "This buffer is not allocated in linear memory and does not wrap native JS buffer", "Binary", "b", "Directory", "touchDown", "touchUp", "touchDragged", "mouseMoved", "enter", "exit",
 "scrolled", "keyDown", "keyUp", "keyTyped", "none", "table", "cell", "actor", "/*", "\\t", "\\n", "\\r", "\\\\", "\\\"", "json", "javascript", "minimal", "^[a-zA-Z_$][a-zA-Z_$0-9]*$", "^[^\":,}/ ][^:]*$", "^[^\":,{\\[\\]/ ][^}\\],]*$", "UTF-8", "<MultiLine $>", "<this>", "asList(...)", "Loading asset: ", "Unsupported asset type ", "Loading script: ", "Script download failed: ", "autoShapeType must be true to use this method.", "Call end() before beginning a new shape batch.", "begin must be called first.", "autoShapeType must be enabled.",
 "Must call begin(ShapeType.", ").", ") or begin(ShapeType.", "You need to complete your cubemap data before using it", "CUSTOM", "Static", "Kinematic", "Dynamic", "a", "Mark(a=", ", b=", "step", "Step must be positive, was: ", "GLVersion", "OpenGL ES (\\d(\\.\\d){0,2})", "WebGL (\\d(\\.\\d){0,2})", "(\\d(\\.\\d){0,2})", "Invalid version string: ", "\\.", "libGDX GL", "Error parsing number: ", ", assuming: ", "PRELOAD_LOADING_ASSETS", "PRELOAD_ASSETS", "Index ", "preload.txt", "Step must be non-zero.", "Step must be greater than Int.MIN_VALUE to avoid overflow on negation.",

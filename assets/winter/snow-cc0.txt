@@ -1,2 +1,2 @@
-Snow 01, Poly Haven, CC0 1.0: https://polyhaven.com/a/snow_01
-2K Diffuse and Normal GL, packed as RGB luminance/normal XY alongside ambientCG Ice002.
+Snow003 by ambientCG, CC0 1.0: https://ambientcg.com/view?id=Snow003
+2K Color and NormalGL; softly normalized luminance and tangent-normal XY. Snow003 replaces the trampled Snow 01 tile. Shader mixes differently rotated/scaled samples to break repeating patterns.
