@@ -11,7 +11,7 @@
      let friction=body.GetFriction(),kind='other';calls++;
      if(body.GetShape().GetSubType()===jolt.EShapeSubType_HeightField){
        const wheel=vehicle.GetWheel(wheelIndex),pt=wheel.GetContactPosition();
-       kind=root.JoltWinter?.contains(pt.GetX(),pt.GetZ())?root.JoltWinter.surface(pt.GetX(),pt.GetZ()):root.JoltDesert.surface(pt.GetX(),pt.GetZ());friction=coefficient[kind]??.72;terrainCalls++;
+       kind=root.JoltWinter?.contains(pt.GetX(),pt.GetZ())?root.JoltWinter.surface(pt.GetX(),pt.GetZ()):root.JoltDesert.surface(pt.GetX(),pt.GetZ());friction=root.JoltWinter?.contains(pt.GetX(),pt.GetZ())?root.JoltWinter.grip(pt.GetX(),pt.GetZ()):coefficient[kind]??.72;terrainCalls++;
      }
      if(++report[kind]===1||!Number.isFinite(report[kind]))report[kind]=1;
      if(calls%240===0&&typeof document!=='undefined')document.documentElement.dataset.joltSurfaceFriction=JSON.stringify({calls,terrainCalls,types:report});

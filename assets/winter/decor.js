@@ -78,7 +78,7 @@ function build(terrain){
  // Natural stands generated in world-space jittered cells, NOT in rows parallel
  // to the road. Slow noise shapes forests and meadows; local noise opens glades.
  // Sample each unique spatial cell only once, even where the route bends.
- const cell=22,reach=440,stride=Math.max(1,Math.floor(n/1200));
+ const cell=19,reach=440,stride=Math.max(1,Math.floor(n/1200));
  for(let i=0;i<n;i+=stride){
   const p=points[i],cx=Math.floor(p[0]/cell),cz=Math.floor(p[1]/cell),r=Math.ceil(reach/cell);
   for(let a=cx-r;a<=cx+r;a++)for(let b=cz-r;b<=cz+r;b++){
@@ -88,16 +88,16 @@ function build(terrain){
    if(Number.isFinite(d)&&d>reach)continue;
    const big=noise(x,z,720,8),mid=noise(x,z,165,9),local=noise(x,z,65,10);
    const forest=big*.70+mid*.23+local*.07;
-   const threshold=d>210?.57:d>85?.48:.40;
+   const threshold=d>210?.55:d>85?.43:.34;
    if(forest<threshold||rand(a,b,5)>Math.min(.94,Math.max(.05,(forest-threshold)*4.1)))continue;
-   if(!allowed(x,z,12,.64))continue;
+   if(!allowed(x,z,17,.64))continue;
    const variant=rand(a,b,0)>.44?0:1,scale=.62+rand(a,b,1)**.70*.90;
    accept(variant,x,z,scale,rand(a,b,2)*TAU,5);
    // Denser interiors include a scattering of juvenile spruce trees separated
    // just enough for the mature branches to remain naturally irregular.
    if(big>.71&&local>.54&&rand(a,b,11)>.38){
     const nx=x+(rand(a,b,12)>.5?-1:1)*(7+rand(a,b,13)*3),nz=z+(rand(a,b,14)>.5?-1:1)*6.5;
-    if(allowed(nx,nz,13,.63))accept(1,nx,nz,.40+rand(a,b,15)*.38,rand(a,b,16)*TAU,4);
+    if(allowed(nx,nz,17,.63))accept(1,nx,nz,.40+rand(a,b,15)*.38,rand(a,b,16)*TAU,4);
    }
   }
  }

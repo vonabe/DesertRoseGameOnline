@@ -107,7 +107,7 @@
    }
    vs.set_mWheels(wa);vs.set_mController(cs);
    const diff=cs.get_mDifferentials();diff.resize(c.buggy?2:1);if(c.buggy){for(let axle=0;axle<2;axle++){const d=diff.at(axle);d.set_mLeftWheel(axle*2);d.set_mRightWheel(axle*2+1);d.set_mDifferentialRatio(5.35);d.set_mEngineTorqueRatio(axle===0?.45:.55);d.set_mLimitedSlipRatio?.(2.6);}cs.set_mDifferentialLimitedSlipRatio?.(2.6);}else{diff.at(0).set_mLeftWheel(2);diff.at(0).set_mRightWheel(3);diff.at(0).set_mDifferentialRatio(5.143);}
-   const eng=cs.get_mEngine(),trans=cs.get_mTransmission();eng.set_mMinRPM(1000);eng.set_mMaxRPM(9200);eng.set_mMaxTorque(c.buggy?455+k*20:c.skill.torque+k*35);trans.set_mShiftUpRPM(8650);trans.set_mShiftDownRPM(3900);trans.set_mClutchStrength(32);
+   const eng=cs.get_mEngine(),trans=cs.get_mTransmission();eng.set_mMinRPM(1000);eng.set_mMaxRPM(9200);eng.set_mMaxTorque(c.buggy?(c.winter?365:455)+k*(c.winter?8:20):c.skill.torque*(c.winter?.83:1)+k*(c.winter?12:35));trans.set_mShiftUpRPM(8650);trans.set_mShiftDownRPM(3900);trans.set_mClutchStrength(32);
    const gears=trans.get_mGearRatios();gears.clear();for(const r of [3.077,2.185,1.626,1.286,1.028,.839,.693])gears.push_back(r);
    const anti=vs.get_mAntiRollBars();anti.resize(2);for(let i=0;i<2;i++){const a=anti.at(i);a.set_mLeftWheel(i*2);a.set_mRightWheel(i*2+1);a.set_mStiffness(c.buggy?720:1000);}
    const vehicle=new jolt.VehicleConstraint(body,vs);vehicle.AddRef();vehicle.SetVehicleCollisionTester(tester);system.AddConstraint(vehicle);system.AddStepListener__1(vehicle);
@@ -124,7 +124,7 @@
  function start(jolt,systemPtr,biPtr,playerPtr,testerPtr,desert=false,winter=false){
    stop();configure(desert,winter);lastUi=0;
    const c={jolt,system:jolt.wrapPointer(systemPtr,jolt.PhysicsSystem),bi:jolt.wrapPointer(biPtr,jolt.BodyInterface),player:jolt.wrapPointer(playerPtr,jolt.Body),tester:testerPtr,cars:[],skill:{...skill[difficulty.value]},difficulty:difficulty.value,countdown:3,time:0,tick:0,index:startIndex,progress:0,playerFinish:null,right:new jolt.Vec3(0,1,0),up:new jolt.Vec3(1,0,0),forward:new jolt.Vec3(0,0,1),force:new jolt.Vec3(0,0,0)};
-   ctx=c;c.desert=desert;c.winter=winter;c.laps=desert?1:lapCount;c.buggy=window.JoltVehicleSelect.current()==="buggy";if(desert){c.skill.top=Math.min(c.skill.top,152);c.skill.lat*=.8;c.skill.assist*=.55;}if(winter){c.skill.top=Math.min(c.skill.top,168);c.skill.lat*=.62;c.skill.brake*=.68;c.skill.assist*=.45;}
+   ctx=c;c.desert=desert;c.winter=winter;c.laps=desert?1:lapCount;c.buggy=window.JoltVehicleSelect.current()==="buggy";if(desert){c.skill.top=Math.min(c.skill.top,152);c.skill.lat*=.8;c.skill.assist*=.55;}if(winter){c.skill.top=Math.min(c.skill.top,c.difficulty==='easy'?104:c.difficulty==='pro'?152:126);c.skill.lat*=.60;c.skill.brake*=.68;c.skill.assist*=.45;}
    // Shared deterministic grid: a different slot for every real player, then bots.
    // Fixed desert front index provides room for four rows without wrapping through the finish.
    const grid=slot=>({index:(desert?Math.max(startIndex,6):startIndex)-2*Math.floor(slot/3),lane:[0,-1,1][slot%3]*(desert?5:3.4)});

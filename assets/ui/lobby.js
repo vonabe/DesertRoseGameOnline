@@ -1,9 +1,9 @@
 /* One entry point for solo rooms and direct WebRTC rooms. The game keeps its own fixed-step simulation. */
 (()=>{
 'use strict';
-const q=new URLSearchParams(location.search),ROOM_PROTOCOL='ready-laps-spectator-radio-winter-3';
+const q=new URLSearchParams(location.search),ROOM_PROTOCOL='ready-laps-spectator-radio-winter-4';
 if(window.JoltDev?.enabled!==false&&[...q.keys()].some(k=>k.endsWith('-test')||k.endsWith('-audit')||k==='stability-audit'))return;
-const routes=[['track','Горное кольцо · 2,1 км'],['desert','Пустыня · рейд 30 км'],['winter','❄ Морозная долина · 22 км'],['highway','Шоссе · свободная езда'],['yard','Полигон · свободная езда']];
+const routes=[['track','Горное кольцо · 2,1 км'],['desert','Пустыня · рейд 30 км'],['winter','❄ Морозная долина · 23,5 км'],['highway','Шоссе · свободная езда'],['yard','Полигон · свободная езда']];
 const cars=[['buggy','Раллийный багги'],['ferrari','Ferrari 458']];
 const levels=[['easy','Новичок'],['sport','Спорт'],['pro','Профи']];
 const phy=[['sport','Спорт · помощники'],['jolt','Jolt']];
@@ -171,7 +171,7 @@ function displayRows(box){
 function formatTime(v){const t=Math.max(0,Number(v)||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+'.'+Math.floor((t%1)*10)}
 function render(){
  restoreSettings();root.replaceChildren();let wrap=el('div',undefined,'shell');root.append(wrap);
- let brand=el('div',undefined,'brand');brand.append(el('span','DESERT ROSE · DRIVE LAB'),el('small','RACING / 0.94'));wrap.append(brand);
+ let brand=el('div',undefined,'brand');brand.append(el('span','DESERT ROSE · DRIVE LAB'),el('small','RACING / 0.95'));wrap.append(brand);
  if(screen==='home'){
    wrap.append(el('h1','Выбери режим'),el('p','Свободная дорога. Твоя машина. Твои правила.'));
    const choices=el('div',undefined,'choices');

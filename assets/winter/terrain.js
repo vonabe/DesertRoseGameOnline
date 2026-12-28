@@ -9,7 +9,7 @@
  function hash(x,z){let k=Math.imul(x,0x1f123bb5)^Math.imul(z,0x5f356495)^0x712bd35;k=Math.imul(k^(k>>>15),0x2c1b3c6d);return ((k^(k>>>12))>>>0)/4294967295}
  function noise(x,z){const ix=Math.floor(x),iz=Math.floor(z),u=smooth(0,1,x-ix),v=smooth(0,1,z-iz);return mix(mix(hash(ix,iz),hash(ix+1,iz),u),mix(hash(ix,iz+1),hash(ix+1,iz+1),u),v)}
  const gauss=(x,z,cx,cz,rx,rz)=>Math.exp(-(((x-cx)/rx)**2+((z-cz)/rz)**2));
- const anchors=[[-9660,-3270],[-8930,-3820],[-8250,-3430],[-7380,-3840],[-6120,-3000],[-5210,-2290],[-4480,-1690],[-4860,-720],[-5580,240],[-5770,1490],[-6330,2730],[-7160,3570],[-8140,3840],[-9040,3410],[-9750,2380],[-10080,1220],[-9440,460],[-10180,-620],[-9830,-1740],[-9670,-2540]];
+ const anchors=[[-9660,-3270],[-9420,-3650],[-8930,-3820],[-8620,-3650],[-8250,-3430],[-7930,-3680],[-7380,-3840],[-6970,-3530],[-6670,-3110],[-6120,-3000],[-5780,-2580],[-5210,-2290],[-4820,-1910],[-4480,-1690],[-4580,-1250],[-4970,-1040],[-5150,-670],[-5560,-460],[-6000,-230],[-6290,90],[-6590,580],[-6960,1030],[-6810,1500],[-6670,1950],[-6970,2420],[-6700,2780],[-7160,3570],[-7600,3740],[-8140,3840],[-8510,3560],[-9040,3410],[-9250,3020],[-9770,2740],[-9750,2380],[-10080,2000],[-10080,1220],[-9640,930],[-9440,460],[-9810,140],[-10180,-620],[-9960,-1110],[-9830,-1740],[-9480,-2110],[-9670,-2540]];
  function cat(a,b,c,d,t){return b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)))}
  const spline=[];for(let i=0;i<anchors.length;i++){const a=anchors[(i+anchors.length-1)%anchors.length],b=anchors[i],c=anchors[(i+1)%anchors.length],d=anchors[(i+2)%anchors.length];for(let j=0;j<320;j++){const t=j/320;spline.push([cat(a[0],b[0],c[0],d[0],t),cat(a[1],b[1],c[1],d[1],t)])}}
  const cumulative=[0];for(let i=1;i<=spline.length;i++){const a=spline[i-1],b=spline[i%spline.length];cumulative.push(cumulative[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1]))}
@@ -26,16 +26,18 @@
    const detail=.65+.35*noise(x/490,z/490),rib=1-Math.abs(2*noise(x/220+noise(x/580,z/560)*1.8,z/220)-1);
    const ridge=ridges*(detail*.82+.32*rib),rolling=30+100*noise(x/1100,z/1100)+38*noise(x/480,z/480)+13*noise(x/180,z/180);
    const small=9*(noise(x/68,z/68)-.5)+3.5*(noise(x/20,z/20)-.5);
-   return mix(lake.y,rolling+ridge+small,smooth(1.0,1.42,radius(x,z)));
+   return mix(lake.y,rolling+ridge*.74+small,smooth(1.0,1.42,radius(x,z)));
  }
  // Route bed grades are smoothed before road shoulders are carved. Lake crossings
  // are flat ice, and road width/packing follow a continuous spline.
  let grade=points.map(p=>mountains(...p));
- for(let pass=0;pass<14;pass++){const prior=grade;grade=prior.map((y,i)=>(prior[index(i-4)]+2*prior[index(i-2)]+4*y+2*prior[index(i+2)]+prior[index(i+4)])/10)}
+ for(let pass=0;pass<36;pass++){const prior=grade;grade=prior.map((y,i)=>(prior[index(i-4)]+2*prior[index(i-2)]+4*y+2*prior[index(i+2)]+prior[index(i+4)])/10)}
  grade=grade.map((v,i)=>mix(lake.y,v,smooth(1.0,1.18,radius(...points[i]))));
  // Grade limit avoids impossible snowy uphill stops. Multiple passes preserve the
  // high-level hill layout while keeping a 10% grade on packed and frozen segments.
- for(let pass=0;pass<4;pass++){for(let i=0;i<N;i++)grade[i]=Math.min(grade[i],grade[index(i-1)]+.11*spacing);for(let i=N-1;i>=0;i--)grade[i]=Math.min(grade[i],grade[index(i+1)]+.11*spacing)}
+ for(let pass=0;pass<4;pass++){for(let i=0;i<N;i++)grade[i]=Math.min(grade[i],grade[index(i-1)]+.075*spacing);for(let i=N-1;i>=0;i--)grade[i]=Math.min(grade[i],grade[index(i+1)]+.075*spacing)}
+ // Smooth slope crests after enforcing the grade limit (limit passes create kinks).
+ for(let pass=0;pass<14;pass++){const prior=grade;grade=prior.map((y,i)=>(prior[index(i-2)]+2*prior[index(i-1)]+4*y+2*prior[index(i+1)]+prior[index(i+2)])/10)}
  const buckets=new Map(),wideBuckets=new Map(),key=(ix,iz)=>ix+':'+iz,bin=(v,origin)=>Math.floor((v-origin)/TILE);
  for(let i=0;i<N;i++){const a=points[i],b=points[index(i+1)];for(let iz=bin(Math.min(a[1],b[1])-110,Z0);iz<=bin(Math.max(a[1],b[1])+110,Z0);iz++)for(let ix=bin(Math.min(a[0],b[0])-110,X0);ix<=bin(Math.max(a[0],b[0])+110,X0);ix++){const k=key(ix,iz);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(i)}}
  // Broader spatial index keeps forest sampling and off-route recovery linear.
@@ -49,21 +51,23 @@
  }
  function distance(x,z){return nearest(x,z,true).distance}
  // A continuous packing mask sampled at terrain vertices. Never overlay a second road plane.
- function roadPacking(x,z){return surface(x,z)==='ice'?0:1-smooth(5.2,9.0,nearest(x,z).distance)}
+ function roadPacking(x,z){return surface(x,z)==='ice'?0:1-smooth(7.5,12.0,nearest(x,z).distance)}
  function routeDistance(x,z){const b=key(bin(x,X0),bin(z,Z0));return wideBuckets.has(b)?nearest(x,z,true).distance:10000}
  function nearestIndex(x,z){return nearest(x,z,true).index}
  function analytic(x,z){
    if(radius(x,z)<1.0)return lake.y;
    let y=mountains(x,z);const n=nearest(x,z);
-   if(n.distance<58){const road=mix(grade[n.segment],grade[index(n.segment+1)],n.t),micro=.018*Math.sin((x+z)*.67)+.032*(noise(x*.16,z*.16)-.5),berm=1.6*Math.exp(-(((n.distance-11)/4.5)**2));
-      y=mix(road+micro+berm,y,smooth(8,58,n.distance));
+   if(n.distance<85){const road=cat(grade[index(n.segment-1)],grade[n.segment],grade[index(n.segment+1)],grade[index(n.segment+2)],n.t);
+      // A graded, broad road bed, with a shallow crown and no berms under wheels.
+      const crown=.025*(1-smooth(0,8,n.distance));
+      y=mix(road+crown,y,smooth(11.5,85,n.distance));
    }
    return mix(lake.y,y,smooth(1.0,1.16,radius(x,z)));
  }
  const tiles=[],byKey=new Map(),cols=(X1-X0)/TILE,rows=(Z1-Z0)/TILE;
  // Fine tiles close to the course, midrange at the shoulder, coarse distant terrain.
  for(let iz=0;iz<rows;iz++)for(let ix=0;ix<cols;ix++){const x=X0+ix*TILE,z=Z0+iz*TILE,cx=x+TILE/2,cz=z+TILE/2,n=nearest(cx,cz,true).distance;
-   const step=n<230?4:n<560?8:16;
+   const step=n<190?2:n<350?4:n<650?8:16;
    const t={key:key(ix,iz),ix,iz,x0:x,z0:z,x1:x+TILE,z1:z+TILE,cx,cz,step};tiles.push(t);byKey.set(t.key,t)}
  function tileAt(x,z){return byKey.get(key(clamp(bin(x,X0),0,cols-1),clamp(bin(z,Z0),0,rows-1)))}
  // Neighbor LOD edges interpolate at the coarser spacing. Both tiles share a
@@ -129,10 +133,11 @@
    for(const e of rivals){const m=e.body;if(!m)continue;const p=project(m[12],m[14]);g.fillStyle='#ffd176';g.beginPath();g.arc(clamp(p[0],10,370),clamp(p[1],12,276),5,0,Math.PI*2);g.fill()}
    g.fillStyle='white';g.beginPath();g.moveTo(190,193);g.lineTo(181,215);g.lineTo(199,215);g.closePath();g.fill();g.font='600 22px system-ui';g.fillStyle='#c9e8ff';g.fillText(surface(x,z)==='ice'?'ЛЁД':'СНЕГ',14,30)
  }
- const friction={snow:.53,ice:.075};
+ const friction={snow:.66,packed:.94,ice:.18};
+ function grip(x,z){return surface(x,z)==='ice'?friction.ice:mix(friction.snow,friction.packed,roadPacking(x,z));}
  function attachFriction(jolt,vehicle){const cb=new jolt.VehicleConstraintCallbacksJS();cb.OnPreStepCallback=()=>{};cb.OnPostCollideCallback=()=>{};cb.OnPostStepCallback=()=>{};cb.GetCombinedFriction=(wheelIndex,direction,tire,bodyRef)=>{
    const body=typeof bodyRef==='number'?jolt.wrapPointer(bodyRef,jolt.Body):bodyRef;let f=body.GetFriction();
-   if(body.GetShape().GetSubType()===jolt.EShapeSubType_HeightField){const p=vehicle.GetWheel(wheelIndex).GetContactPosition(),x=p.GetX(),z=p.GetZ();if(contains(x,z))f=friction[surface(x,z)]}
+   if(body.GetShape().GetSubType()===jolt.EShapeSubType_HeightField){const p=vehicle.GetWheel(wheelIndex).GetContactPosition(),x=p.GetX(),z=p.GetZ();if(contains(x,z))f=grip(x,z)}
    return Math.sqrt(Math.max(0,tire*f))
  };cb.SetVehicleConstraint(vehicle);return cb}
  let shapeCache=null,decorCache=null;
@@ -155,7 +160,7 @@
    // The closest 270m and all physical tiles are unchanged at every quality.
    // Far LOD and horizon range only: a slower GPU never simplifies nearby road.
    const band=quality>=2?[270,465,1080,3900]:quality===1?[270,555,1330,4150]:[270,650,1550,4300],result=[];
-   for(const t of tiles){const d=Math.hypot(Math.max(t.x0-x,0,x-t.x1),Math.max(t.z0-z,0,z-t.z1));if(d>band[3])continue;let lod=d<band[0]?0:d<band[1]?1:d<band[2]?2:3;const old=previous?.get(t.key);if(old&&d<band[old.lod]+[50,80,150,300][old.lod]&&lod>old.lod)lod=old.lod;result.push({tile:t,lod,d})}return result.sort((a,b)=>a.d-b.d)
+   for(const t of tiles){const d=Math.hypot(Math.max(t.x0-x,0,x-t.x1),Math.max(t.z0-z,0,z-t.z1));if(d>band[3])continue;let lod=d<band[0]?0:d<band[1]?1:d<band[2]?2:3;const old=previous?.get(t.key);if(old&&d<band[old.lod]+[50,80,150,300][old.lod]&&lod>old.lod)lod=old.lod;if(t.step===2&&d>(old?.lod===0?145:110))lod=Math.min(3,Math.max(1,d<band[1]?1:d<band[2]?3:3));result.push({tile:t,lod,d})}return result.sort((a,b)=>a.d-b.d)
  }
- const api={active:false,contains,height,surface,distance,roadPacking,routeDistance,nearestIndex,course,lake,radius,tiles,grid,geometry,samples,ribbons,markers,renderNav,decor,selected,attachSteps,attachFriction,friction,spawn,extent:{x0:X0,x1:X1,z0:Z0,z1:Z1},analytic,points,heading,offset,start,length};root.JoltWinter=api;
+ const api={active:false,contains,height,surface,distance,roadPacking,routeDistance,nearestIndex,course,lake,radius,tiles,grid,geometry,samples,ribbons,markers,renderNav,decor,selected,attachSteps,attachFriction,friction,grip,spawn,extent:{x0:X0,x1:X1,z0:Z0,z1:Z1},analytic,points,heading,offset,start,length};root.JoltWinter=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -282,7 +282,7 @@ void main() {
         stone*=.86+.12*sin(v_sceneWorld.y*.43+4.*groundNoise(p*.10));
         clean=mix(clean,stone,rock*.85*fresh);
         clean*=.94+.08*drift+.04*grains*nearDetail;
-        vec3 pressed=mix(vec3(.63,.71,.79),vec3(.84,.89,.93),macro);
+        vec3 pressed=mix(vec3(.38,.43,.48),vec3(.59,.65,.71),macro);
         pressed*=.89+.10*drift+.11*grains*nearDetail;
         diffuse.rgb=mix(clean,pressed,packedSnow);
       }else if(winterIce>.5){

@@ -4,7 +4,7 @@
   const panel=document.createElement('nav');
   panel.setAttribute('aria-label','Выбор трассы');
   panel.style='position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:4px;padding:5px;border:1px solid #ffffff25;border-radius:8px;background:#132037d9;font:13px system-ui;color:#e7f4ff;box-shadow:0 2px 12px #0003';
-  const routes=[['track','Горное кольцо 2,1 км','KeyF'],['highway','Шоссе 6 км','KeyH'],['yard','Полигон','KeyP'],['desert','Пустыня · рейд 30 км','KeyJ'],['winter','Морозная долина · 22 км','KeyK']];
+  const routes=[['track','Горное кольцо 2,1 км','KeyF'],['highway','Шоссе 6 км','KeyH'],['yard','Полигон','KeyP'],['desert','Пустыня · рейд 30 км','KeyJ'],['winter','Морозная долина · 23,5 км','KeyK']];
   const buttons=new Map();
   let isLoading=false,loadStart=0,maxTask=0,steps=0,cancelLoaded=false,loadingRoute='desert';
   const loading=document.createElement('div');loading.style='display:none;position:fixed;inset:0;z-index:100;background:#112034f5;color:#fff;align-items:center;justify-content:center;flex-direction:column;gap:14px;font:600 16px system-ui;';loading.setAttribute('role','status');
