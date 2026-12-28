@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Desert Rose — проверка ICE</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10171d;color:#eef3f6;font:16px/1.5 system-ui,sans-serif;min-height:100vh;padding:32px 18px}main{max-width:760px;margin:auto}a{color:#f1bc76}small{color:#b4c1c8}h1{font-size:clamp(28px,6vw,46px);margin:16px 0 8px;line-height:1.1}h2{font-size:20px;margin-top:0}p{color:#c6d0d5}section{border:1px solid #354953;border-radius:12px;padding:22px;background:#1a2932;margin:20px 0}textarea{width:100%;height:100px;border:1px solid #52636c;border-radius:6px;background:#111b23;color:white;font:14px/1.4 monospace;padding:12px;resize:vertical;margin:8px 0}button{background:#ecc07a;color:#131a1f;border:0;border-radius:8px;padding:12px 20px;font:700 16px system-ui;cursor:pointer}button:disabled{opacity:.5;cursor:progress}code{color:#ffce90}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#121d24;padding:15px;border-radius:7px;min-height:110px;font:14px/1.5 monospace}span.good{color:#82e3b2}
+</style></head>
+<body><main><a href="./">Вернуться в игру</a><h1>Проверка TURN / ICE</h1><p>Два клиента WebRTC в твоём браузере обменяются данными исключительно через TURN-сервер <code>45.144.51.153:3478</code>. Проверяем авторизацию, выделение relay-адресов, передачу по UDP и TCP.</p>
+<section><h2>Временные данные</h2><label for="credential">JSON из <code>sudo bash credential.sh player1</code></label><textarea id="credential" spellcheck="false" autocomplete="off" placeholder='{"urls":[...],"username":"...","credential":"..."}'></textarea><small>Данные используются локально в браузере только для подключения к указанному TURN. Не сохраняются и не передаются в репозиторий.</small><p><button id="test">Проверить UDP и TCP</button></p><pre id="result" aria-live="polite">Готов к проверке.</pre></section><p>Если тест прошёл, используй тот же временный JSON в сетевой комнате игры. При тесте между реальными устройствами всё равно проверим доступность сети каждого игрока.</p></main>
+<script>
+(()=>{'use strict';
+const host='45.144.51.153:3478',input=document.getElementById('credential'),result=document.getElementById('result'),button=document.getElementById('test');
+const log=(s)=>{result.textContent+=s+'\n'};
+function limit(p,ms,label){let id;return Promise.race([p,new Promise((_,reject)=>{id=setTimeout(()=>reject(new Error(label+' — время ожидания истекло')),ms)})]).finally(()=>clearTimeout(id))}
+function gather(pc){if(pc.iceGatheringState==='complete')return Promise.resolve();return limit(new Promise(resolve=>{const check=()=>{if(pc.iceGatheringState==='complete'){pc.removeEventListener('icegatheringstatechange',check);resolve()}};pc.addEventListener('icegatheringstatechange',check);check()}),16000,'Сбор ICE-кандидатов')}
+function opened(dc){return dc.readyState==='open'?Promise.resolve():limit(new Promise((resolve,reject)=>{dc.addEventListener('open',resolve,{once:true});dc.addEventListener('error',()=>reject(Error('Ошибка канала данных')),{once:true})}),18000,'Открытие канала данных')}
+async function selected(pc){const stats=await pc.getStats();let pair=null;for(const x of stats.values()){if(x.type==='transport'&&x.selectedCandidatePairId)pair=stats.get(x.selectedCandidatePairId)}if(!pair)for(const x of stats.values())if(x.type==='candidate-pair'&&x.state==='succeeded'&&(x.nominated||x.selected)){pair=x;break}if(!pair)return null;const local=stats.get(pair.localCandidateId),remote=stats.get(pair.remoteCandidateId);return {local:local?.candidateType||'unknown',remote:remote?.candidateType||'unknown',relay:local?.relayProtocol||null,sent:pair.bytesSent??null,received:pair.bytesReceived??null}}
+function relayCount(sdp){return (sdp.match(/ typ relay(?: |\r|\n|$)/g)||[]).length}
+async function run(transport,username,credential){
+ const config={iceTransportPolicy:'relay',iceServers:[{urls:'turn:'+host+'?transport='+transport,username,credential}]};let a,b,dc,peer,errors=[];
+ try{
+  a=new RTCPeerConnection(config);b=new RTCPeerConnection(config);
+  for(const [label,p] of [['A',a],['B',b]])p.addEventListener('icecandidateerror',e=>{errors.push(label+' ICE '+(e.errorCode||'?'));});
+  b.addEventListener('datachannel',e=>{peer=e.channel;peer.addEventListener('message',m=>{if(typeof m.data==='string'&&m.data.startsWith('ping:'))peer.send(m.data.replace('ping:','pong:'))})});
+  dc=a.createDataChannel('turn-test',{ordered:true});
+  await a.setLocalDescription(await a.createOffer());await gather(a);
+  const c1=relayCount(a.localDescription.sdp);if(!c1)throw Error('Клиент A не получил TURN relay-кандидат');
+  await b.setRemoteDescription(a.localDescription);await b.setLocalDescription(await b.createAnswer());await gather(b);
+  const c2=relayCount(b.localDescription.sdp);if(!c2)throw Error('Клиент B не получил TURN relay-кандидат');
+  await a.setRemoteDescription(b.localDescription);await opened(dc);
+  let received=0,rtts=[];
+  for(let i=0;i<20;i++){const t=performance.now(),expect='pong:'+i;try{await limit(new Promise(resolve=>{const on=m=>{if(m.data===expect){dc.removeEventListener('message',on);resolve()}};dc.addEventListener('message',on);dc.send('ping:'+i)}),2000,'Ответ №'+(i+1));received++;rtts.push(performance.now()-t)}catch(e){}}
+  const x=await selected(a),y=await selected(b),relayOK=x?.local==='relay'&&x?.remote==='relay'&&y?.local==='relay'&&y?.remote==='relay';
+  log(transport.toUpperCase()+': '+received+'/20 ответов · '+(rtts.length?(rtts.reduce((a,b)=>a+b,0)/rtts.length).toFixed(1)+' мс средний RTT':'RTT нет'));
+  log('  Кандидаты A/B: '+c1+'/'+c2+'; выбранные пары: '+(x?x.local+' ↔ '+x.remote:'нет')+' / '+(y?y.local+' ↔ '+y.remote:'нет'));
+  if(x?.relay||y?.relay)log('  Транспорт к TURN: '+(x?.relay||'?')+' / '+(y?.relay||'?'));
+  log(received===20&&relayOK?'  УСПЕХ: ретрансляция подтверждена.':'  НЕ ПОДТВЕРЖДЕНО полностью: '+(relayOK?'потери данных':'не подтверждена relay-пара'));
+  return received===20&&relayOK;
+ }catch(e){log(transport.toUpperCase()+': '+e.message);if(errors.length)log('  '+[...new Set(errors)].join('; '));return false}
+ finally{try{dc?.close()}catch{}try{peer?.close()}catch{}try{a?.close()}catch{}try{b?.close()}catch{}}
+}
+button.onclick=async()=>{if(button.disabled)return;let data;try{data=JSON.parse(input.value);if(!/^\d{10}:[A-Za-z0-9._-]{1,80}$/.test(data.username)||typeof data.credential!=='string'||!/^[A-Za-z0-9+/=]{20,128}$/.test(data.credential)||+data.username.split(':')[0]<=Date.now()/1000)throw Error()}catch{result.textContent='Вставь действующий JSON временных TURN-данных. Проверь срок действия.';return}
+ input.value='';button.disabled=true;result.textContent='Начинаем проверку.\n';try{const u=await run('udp',data.username,data.credential);const t=await run('tcp',data.username,data.credential);log('\nИтог: '+(u&&t?'оба транспорта работают':u||t?'один транспорт работает':'ретрансляция не подтверждена'));}finally{data=null;button.disabled=false}}
+})();
+</script></body></html>

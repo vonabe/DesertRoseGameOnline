@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir _site
-          cp index.html app.js credits.html _site/
+          cp index.html app.js credits.html ice-test.html _site/
           cp -a assets scripts music _site/
           touch _site/.nojekyll
           # Original audio files stay intact. If ffmpeg is already present,
