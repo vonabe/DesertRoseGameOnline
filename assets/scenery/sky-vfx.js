@@ -88,16 +88,16 @@
      for(const p of flares){
        for(let i=1;i<p.trail.length;i++){
          const old=p.trail[i-1],q=p.trail[i],a=project(old.x,old.y,old.z),b=project(q.x,q.y,q.z);if(!a||!b)continue;
-         const age=p.age-q.t,fade=clamp(1-age/3.2),ref=project(q.x,q.y+1,q.z),w=ref?clamp(Math.hypot(b[0]-ref[0],b[1]-ref[1]),.6,7):1;
-         g.lineWidth=w*(.5+age*.64);g.strokeStyle=`rgba(123,130,137,${.40*fade})`;g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke();
-         g.lineWidth=w*(.25+age*.36);g.strokeStyle=`rgba(235,228,211,${.62*fade})`;g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke();
+         const age=p.age-q.t,fade=clamp(1-age/4.0),ref=project(q.x,q.y+1,q.z),w=ref?clamp(Math.hypot(b[0]-ref[0],b[1]-ref[1]),1.2,9):1.5;
+         g.lineWidth=w*(.85+age*.72);g.strokeStyle=`rgba(73,91,112,${.57*fade})`;g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke();
+         g.lineWidth=w*(.38+age*.44);g.strokeStyle=`rgba(244,235,216,${.77*fade})`;g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke();
        }
      }
      g.globalCompositeOperation='source-over';
      for(const p of flares){if(p.age>=p.life)continue;const a=project(p.x,p.y,p.z),b=project(p.x,p.y+1,p.z);if(!a||!b)continue;
-       const fade=clamp((p.life-p.age)/.65),pulse=.85+.15*Math.sin(p.phase+p.age*23),r=clamp(Math.hypot(a[0]-b[0],a[1]-b[1])*1.9,3.8,15);
-       glow(a[0],a[1],r*(1.9+.3*pulse),[[0,`rgba(255,244,204,${.92*fade})`],[.22,`rgba(255,183,66,${.72*fade})`],[.54,`rgba(255,91,16,${.34*fade})`],[1,'rgba(255,84,8,0)']]);
-       g.fillStyle=`rgba(255,255,225,${fade})`;g.beginPath();g.arc(a[0],a[1],Math.max(1.3,r*.28)*pulse,0,Math.PI*2);g.fill();
+       const fade=clamp((p.life-p.age)/.65),pulse=.85+.15*Math.sin(p.phase+p.age*23),r=clamp(Math.hypot(a[0]-b[0],a[1]-b[1])*2.7,7,23);
+       glow(a[0],a[1],r*(2.15+.4*pulse),[[0,`rgba(255,248,213,${.99*fade})`],[.22,`rgba(255,172,40,${.88*fade})`],[.54,`rgba(255,76,15,${.44*fade})`],[1,'rgba(255,84,8,0)']]);
+       g.fillStyle=`rgba(255,255,225,${fade})`;g.beginPath();g.arc(a[0],a[1],Math.max(2.4,r*.34)*pulse,0,Math.PI*2);g.fill();
      }
      g.restore();
    }
