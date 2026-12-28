@@ -4,8 +4,8 @@
 
 ## GitHub Pages
 
-1. В настройках репозитория откройте **Settings → Pages → Build and deployment**, выберите **Deploy from a branch**, ветка **main**, папка **/(root)**.
-2. GitHub Pages опубликует ветку main. Клиент автоматически читает имена аудиофайлов из music/ через публичный API GitHub. Необязательный шаблон GitHub Actions для предварительного измерения громкости находится в tools/pages-workflow.yml; его установка требует права Workflows.
+1. В настройках репозитория откройте **Settings → Pages → Build and deployment**, выберите **GitHub Actions**.
+2. GitHub Pages опубликует ветку main. Клиент автоматически читает имена аудиофайлов из music/ через публичный API GitHub. Сборка через GitHub Actions генерирует playlist.json и измеряет коэффициент громкости, если FFmpeg доступен. Для обычной публикации из main также работает автоматическое обнаружение файлов без нормализации.
 3. Для локального запуска: из корня репозитория выполните `python3 -m http.server 8000`, затем откройте `http://localhost:8000/`.
 
 ## Игровое радио
