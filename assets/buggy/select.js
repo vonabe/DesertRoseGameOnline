@@ -55,7 +55,7 @@ window.JoltBuggyGear=(()=>{
    while(gear>1&&rpm(speed,gear,radius,profile)<profile.down&&rpm(speed,gear-1,radius,profile)<profile.up-450)gear--;
    return gear;
  }
- function state(prev,{speed,gas,contacts,actual,radius=.4,profile=buggy,idleClutch=true,brake=0,engineRpm=Infinity,idleRpm=850,brakeClutch=true,airDrive=null}){
+ function state(prev,{speed,gas,contacts,actual,radius=.4,profile=buggy,idleClutch=true,brake=0,engineRpm=Infinity,idleRpm=850,brakeClutch=true,airDrive=null,reverseRecovery=false}){
    const grounded=contacts>=2;
    let gear=prev?.gear??actual,clutch=prev?.clutch??1;
    if(!grounded){
@@ -66,7 +66,7 @@ window.JoltBuggyGear=(()=>{
      }
      return {gear:gear||1,clutch:0,gas:Math.min(Math.max(0,gas),.12)};
    }
-   const next=demand(speed,gear,gas,true,radius,profile);
+   const next=reverseRecovery&&gas<-.12?-1:demand(speed,gear,gas,true,radius,profile);
    if(next!==gear)clutch=0;
    // At a stop, disengage the clutch rather than dragging driven wheels with idle RPM.
    // Engage normally as soon as the driver asks for torque; retain engine braking at speed.

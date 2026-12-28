@@ -15414,7 +15414,7 @@ l_DriveGame_render = $this => {
         $boost = !cbg_Gdx_input.$isKeyPressed(59) && !cbg_Gdx_input.$isKeyPressed(60) ? 0 : 1;
         let padBrake=0;
         if(pad.source==="gamepad"){
-          const v=$p.$car.$GetRotation().$Conjugated().$MulVec3($p.$car.$GetLinearVelocity()),input=window.JoltGamepad.pedals(pad,v.$GetZ());
+          const v=$p.$car.$GetRotation().$Conjugated().$MulVec3($p.$car.$GetLinearVelocity()),input=window.JoltGamepad.pedals(pad,v.$GetZ(),v.$GetX(),!!$p.$config.$buggyImproved);
           $gas=input.gas;$turn=pad.steer;$hand=pad.hand;$boost=pad.boost?1:0;$burnout=input.burnout?1:0;padBrake=input.brake;
         }
         if(window.JoltRace.waiting()||window.JoltLobby?.inputBlocked()){$gas=0;$hand=0;$turn=0;$boost=0;$burnout=0;padBrake=window.JoltLobby?.inputBlocked()?1:0;}
@@ -55039,7 +55039,7 @@ l_DrivePhysics_box$default = (var$1, var$2, var$3, var$4, var$5, var$6, var$7, v
     l_DrivePhysics_box(var$1, var$2, var$3, var$4, var$5, var$6, var$7, var$8, var$9, var$10, var$11);
 },
 // Shared automatic gearbox. Jolt still solves actual gear/clutch torque.
-l_DrivePhysics_buggyGearStep=(p,forward,gas,contacts,brake=0)=>{
+l_DrivePhysics_buggyGearStep=(p,forward,gas,contacts,brake=0,reverseRecovery=false)=>{
   if(p.$sportGearLegacy||!p.$controller.$GetTransmission)return gas;
   const tr=jolt.wrapPointer(p.$controller.$GetTransmission().$native_address,jolt.VehicleTransmission);
   if(!p.$sportGear)tr.set_mMode(jolt.ETransmissionMode_Manual);
@@ -55048,7 +55048,7 @@ l_DrivePhysics_buggyGearStep=(p,forward,gas,contacts,brake=0)=>{
     p.$roadGearProfile={ratios:Array.from({length:ratios.size()},(_,i)=>ratios.at(i)),final:c.GetDifferentials().at(0).get_mDifferentialRatio(),up:tr.get_mShiftUpRPM(),down:tr.get_mShiftDownRPM(),clutchTime:Math.max(.11,Math.min(.4,tr.get_mSwitchTime()+tr.get_mClutchReleaseTime()))};
   }
   const airDrive=p.$config.$buggyImproved&&!p.$landingLegacy&&contacts===0&&gas>0&&brake<.08&&forward>3?{wheelSpeed:Math.max(...[0,1,2,3].map(i=>Math.abs(l_DrivePhysics_wheelOmega(p,i))*p.$config.$wheelRadius)),throttle:gas}:null;
-  const state=window.JoltBuggyGear.state(p.$sportGear,{airDrive,speed:forward,gas,contacts,actual:tr.GetCurrentGear(),radius:p.$config.$wheelRadius,profile:p.$roadGearProfile,idleClutch:!p.$idleClutchLegacy,brake,engineRpm:l_DrivePhysics_rpm(p),idleRpm:p.$config.$buggyImproved?850:1000,brakeClutch:!p.$brakeClutchLegacy});
+  const state=window.JoltBuggyGear.state(p.$sportGear,{airDrive,reverseRecovery,speed:forward,gas,contacts,actual:tr.GetCurrentGear(),radius:p.$config.$wheelRadius,profile:p.$roadGearProfile,idleClutch:!p.$idleClutchLegacy,brake,engineRpm:l_DrivePhysics_rpm(p),idleRpm:p.$config.$buggyImproved?850:1000,brakeClutch:!p.$brakeClutchLegacy});
   p.$sportGear=state;tr.Set(state.gear,state.clutch);return state.gas;
 },
 // Ferrari support normal is measured at the actual suspension contacts, not
@@ -55122,7 +55122,8 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
     const clamp01=v=>Math.max(0,Math.min(1,v));
     // A spin can make signed forward speed negative even though the
     // driver never asked for reverse. Do not equate that with braking.
-    const recoveryDrive=buggyRoad&&contacts>=2&&throttle>.12&&brake<.05&&hand<.1&&(forward<-.45||Math.abs(bodySlip)>.52);
+    const reverseRecovery=buggyRoad&&contacts>=2&&throttle<-.12&&brake<.05&&hand<.1&&(forward<=.45||(Math.abs(bodySlip)>.62&&forward<12));
+    const recoveryDrive=reverseRecovery||buggyRoad&&contacts>=2&&throttle>.12&&brake<.05&&hand<.1&&(forward<-.45||Math.abs(bodySlip)>.52);
     const winterPowerDrift=winterDrive&&contacts>=2&&speed>5&&throttle>.40&&Math.abs(steer)>.28;
     const winterDriftDemand=winterDrive&&contacts>=2&&speed>5?Math.max(hand,clamp01((Math.abs(steer)-.25)/.55)*clamp01((throttle-.30)/.55)):0;
     const oldWinterDrift=p.$winterDrift||0;p.$winterDrift=oldWinterDrift+(winterDriftDemand-oldWinterDrift)*(winterDriftDemand>oldWinterDrift?.075:.042);
@@ -55325,7 +55326,7 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
         if(p.$noDriveSeconds>=.7&&(!p.$lastStall||p.$noDriveSeconds>=p.$lastStall.duration))p.$lastStall={sample,duration:p.$noDriveSeconds,trace:ring.slice(-125)};
       }else p.$noDriveSeconds=0;
     }
-    gas=l_DrivePhysics_buggyGearStep(p,forward,gas,contacts,Math.max(brake,hand));
+    gas=l_DrivePhysics_buggyGearStep(p,forward,gas,contacts,Math.max(brake,hand),reverseRecovery);
     p.$controller.$SetDriverInput(gas,steer*rack,lineLock?brake:combinedBrake,hand);p.$driveCommand={mode:p.$buggySportMode?"assisted":"native",assist:p.$buggySportMode?"wheel-only":undefined,request:throttle,gas,brake:lineLock?brake:combinedBrake,hand,steer:steer*rack,esc:escNm,recovery:p.$spinPulse||0,nativeTC:p.$nativeTC??1,crawlTC:p.$crawlTC??1,revTC:p.$revTraction??1,winterDrift:winterDriftFactor,rearGrip:winterRearScale,recoveryDrive};
     // Arcade stability assistance for the buggy, shared by Sport and Jolt.
     // Grounded only: bounded lateral force and yaw torque, never a velocity or pose overwrite.
