@@ -201,7 +201,7 @@ function displayRows(box){
 function formatTime(v){const t=Math.max(0,Number(v)||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+'.'+Math.floor((t%1)*10)}
 function render(){
  document.documentElement.dataset.joltLobby=JSON.stringify({screen,mode,phase,config});restoreSettings();root.replaceChildren();let wrap=el('div',undefined,'shell');root.append(wrap);
- let brand=el('div',undefined,'brand');const logo=el('span',undefined,'brand-logo');logo.append(el('i','','brand-icon'),el('b','DESERT ROSE'),el('small','DRIVE LAB'));brand.append(logo,el('small','RACING / 1.12','build-label'));wrap.append(brand);
+ let brand=el('div',undefined,'brand');const logo=el('span',undefined,'brand-logo');logo.append(el('i','','brand-icon'),el('b','DESERT ROSE'),el('small','DRIVE LAB'));brand.append(logo,el('small','RACING / 1.13','build-label'));wrap.append(brand);
  if(screen==='home'){
    wrap.classList.add('home-shell');const intro=el('div',undefined,'home-intro');intro.append(el('div','RALLY  /  OPEN ROAD  /  ONLINE','eyebrow'));const heading=el('h1',undefined,'home-title');heading.append(el('span','DESERT'),el('span','ROSE','title-hot'));intro.append(heading,el('p','Свободная дорога. Твоя машина. Твои правила.'));wrap.append(intro);
    const choices=el('div',undefined,'choices');

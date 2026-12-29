@@ -55123,9 +55123,10 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
     const bodySlip=Math.atan2(local.$GetX(),Math.max(3,Math.abs(forward)));
     const buggyRoad=!!cfg.$buggyImproved&&!cfg.$buggyRollLegacy,stableBuggy=buggyRoad&&!p.$buggyStabilityLegacy&&!p.$sandGripPrior,winterSetup=!!window.JoltWinter?.active,roadFront=buggyRoad?(winterSetup?1.37:1.25):window.joltPowertrain.nativeFrontGrip(),roadRear=buggyRoad?(winterSetup?1.04:1.22):2.02;
     const winterDrive=!!window.JoltWinter?.active&&buggyRoad,wp=winterDrive?p.$car.$GetPosition():null,winterIceDrive=!!(wp&&window.JoltWinter.surface(wp.$GetX(),wp.$GetZ())==='ice');
+    const dryDrive=buggyRoad&&!winterSetup&&!p.$buggySandLegacy;const previousLoose=dryDrive?(p.$sandBlend||[0,0,0,0]).reduce((a,b)=>a+b,0)/4:0;
     const sportBrakeAssist=p.$buggySportMode?1.12:1;
     const counterCommand=!p.$nativeV35&&!p.$nativeBrakeLegacy&&hand<.1&&speed>7&&Math.abs(bodySlip)>.065&&steer*bodySlip<-.008;
-    if(!p.$nativeBrakeLegacy){const previous=p.$steer||0,rate=counterCommand?8.0:4.5-1.6*Math.min(1,speed/55);steer=previous+Math.max(-rate/120,Math.min(rate/120,steer-previous));}
+    if(!p.$nativeBrakeLegacy){const previous=p.$steer||0,rate=counterCommand?(dryDrive?9.2:8.0):dryDrive?5.8-2.0*Math.min(1,speed/55):4.5-1.6*Math.min(1,speed/55);steer=previous+Math.max(-rate/120,Math.min(rate/120,steer-previous));}
     const clamp01=v=>Math.max(0,Math.min(1,v));
     // A spin can make signed forward speed negative even though the
     // driver never asked for reverse. Do not equate that with braking.
@@ -55141,6 +55142,17 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
     const winterDriftFactor=winterDrive?Math.round(p.$winterDrift*(1-Math.max(recover,counterRecovery))*8)/8:0;
     if(p.$winterDriftApplied!==winterDriftFactor){p.$winterDriftApplied=winterDriftFactor;p.$sandCurveReset=true;}
     const winterRearScale=1-winterDriftFactor*(winterIceDrive?.30:.20);
+    // Dry buggy: throttle plus turn or rear handbrake deliberately frees rear lateral grip.
+    // Longitudinal grip, suspension and rollover protection are unchanged. Fade on landing,
+    // at excessive slip, and during countersteer to prevent an unrecoverable spin.
+    const dryPowerDrift=dryDrive&&contacts>=2&&speed>5&&throttle>.42&&Math.abs(steer)>.30;
+    const dryDemand=dryDrive&&contacts>=2&&speed>5?Math.max(hand,clamp01((Math.abs(steer)-.22)/.50)*clamp01((throttle-.32)/.55)):0;
+    const previousDry=p.$dryDrift||0;p.$dryDrift=previousDry+(dryDemand-previousDry)*(dryDemand>previousDry?.080:.055);
+    const dryRecovery=clamp01((Math.abs(bodySlip)-.43)/.36),dryLanding=Math.min(1,(p.$landingStabilityTicks||0)/96);
+    const dryDriftFactor=dryDrive?Math.round(p.$dryDrift*(1-Math.max(dryRecovery,counterCommand?.55:0,dryLanding*.85))*8)/8:0;
+    if(p.$dryDriftApplied!==dryDriftFactor){p.$dryDriftApplied=dryDriftFactor;p.$sandCurveReset=true;}
+    const dryRearScale=Math.round((1-dryDriftFactor*(.22+.10*previousLoose+(hand>.1?.08:0)))*40)/40,rearScale=winterRearScale*dryRearScale;
+    if(p.$dryRearApplied!==dryRearScale){p.$dryRearApplied=dryRearScale;p.$sandCurveReset=true;}
     if(p.$nativeModeApplied!==true||p.$burnoutActive!==lineLock||p.$nativeGripApplied!==window.joltPowertrain.nativeFrontGrip()||p.$winterGripApplied!==winterSetup||p.$nativeBrakeLegacyApplied!==!!p.$nativeBrakeLegacy){
       p.$sandCurveReset=true;p.$nativeModeApplied=true;p.$burnoutActive=lineLock;p.$appliedGripScale=-1;p.$nativeBrakeScale=[1,1,1,1];p.$nativeGripApplied=window.joltPowertrain.nativeFrontGrip();p.$winterGripApplied=winterSetup;p.$nativeBrakeLegacyApplied=!!p.$nativeBrakeLegacy;
       (p.$controller.$GetEngine()).$set_mMaxTorque(cfg.$engineTorqueNm*(p.$boostActive?cfg.$boostTorqueMultiplier:1));
@@ -55159,7 +55171,7 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
     if(buggy){
       if(contacts===0){p.$buggyAirTicks=(p.$buggyAirTicks||0)+1;p.$buggyLanding=0;}
       else {if((p.$buggyAirTicks||0)>=6){p.$buggyLanding=28;p.$lastTouchTick=p.$ticks;p.$landingStabilityTicks=144;}p.$buggyAirTicks=0;if(p.$buggyLanding>0)p.$buggyLanding--;if(p.$landingStabilityTicks>0)p.$landingStabilityTicks--;}
-      if(hand>.1||lineLock||winterPowerDrift)p.$intentionalDriftTicks=36;else if(p.$intentionalDriftTicks>0)p.$intentionalDriftTicks--;
+      if(hand>.1||lineLock||winterPowerDrift||dryPowerDrift)p.$intentionalDriftTicks=36;else if(p.$intentionalDriftTicks>0)p.$intentionalDriftTicks--;
       if(gas>0&&contacts<2)gas*=contacts===0?(p.$landingLegacy?(cfg.$buggyRevLegacy?.18:0):1):.40;
       if(p.$buggyLanding>0){const fall=p.$buggyLanding/28;gas*=1-.65*fall;steer*=1-(stableBuggy&&contacts>=3?.22:.50)*fall;brake*=1-.45*fall;}
     }
@@ -55186,7 +55198,7 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
         const level=Math.round(Math.min(1,blend[i]*(1-.52*crawl)+landing*(stableBuggy?0:.13))*8);
         if(applied[i]!==level||p.$sandCurveReset){
           applied[i]=level;const a=level/8,w=p.$wheels0.$get(i),lat=w.$get_mLateralFriction();
-          const peak=rear?roadRear:roadFront,mix=(r,t)=>(r+(t-r)*a)*(rear?winterRearScale:1);
+          const peak=rear?roadRear:roadFront,mix=(r,t)=>(r+(t-r)*a)*(rear?rearScale:1);
           const old=p.$sandGripPrior===true;
           lat.$Clear();lat.$AddPoint(0,0);
           lat.$AddPoint(4,mix(peak*.92,old?(rear?.37:.43):stableBuggy?(rear?.54:.54):(rear?.47:.54)));
@@ -55205,7 +55217,7 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
     else if(unified&&throttle>0&&forward<-.45&&forward>-4&&contacts>0&&hand<.1){gas=Math.min(gas,.84);} // forward drive arrests a slow rollback
     else if(buggy&&uphill>.12&&gas>0&&forward<-.45&&forward>-4&&hand<.1){brake=Math.max(brake,Math.min(.24,-forward*.09));gas=Math.min(gas,.84);}
     else if(throttle<-.01&&forward>.45||throttle>.01&&forward<-.45){brake=1;gas=0;}
-    if(hand>.1){gas=0;brake=Math.max(brake,(winterDrive?.055:.72)*hand);}
+    if(hand>.1){gas=0;brake=Math.max(brake,(winterDrive?.055:dryDrive?.085-.020*loose:.72)*hand);}
     if(!p.$nativeV34&&!p.$nativeBrakeLegacy&&!lineLock&&hand<.1&&gas>0&&contacts>=3&&forward>3){
       const drive=(buggy?([0,1,2,3].filter(i=>p.$vehicle.$GetWheel(i).$HasContact()).map(i=>Math.abs(l_DrivePhysics_wheelOmega(p,i))).sort((a,b)=>a-b)[1]||0):Math.max(Math.abs(l_DrivePhysics_wheelOmega(p,2)),Math.abs(l_DrivePhysics_wheelOmega(p,3))))*cfg.$wheelRadius;
       const spin=Math.max(0,(drive-forward)/Math.max(4,forward));
@@ -55235,7 +55247,7 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
     if(unified&&gas>0&&contacts>0&&!lineLock&&hand<.1){
       // Three controllers can request reduced torque, but never multiply reductions.
       // Keep a useful torque floor when a grounded tyre can transmit drive.
-      const limit=Math.max(recoveryDrive?.75:winterPowerDrift?.54:!cfg.$buggyTerrainLegacy&&uphill>.12&&speed<10?.38:.24,Math.min(p.$nativeTC??1,crawlLimit,revLimit));
+      const limit=Math.max(recoveryDrive?.75:(winterPowerDrift||dryPowerDrift)?.54:!cfg.$buggyTerrainLegacy&&uphill>.12&&speed<10?.38:.24,Math.min(p.$nativeTC??1,crawlLimit,revLimit));
       gas=Math.min(gas,Math.max(0,throttle)*limit);
     }
     const boosted=window.JoltNitro.step(boost,gas,contacts,lineLock,1/120)&&gas>0;
@@ -55246,7 +55258,7 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
     let rack=1/(1+speed*(p.$nativeBrakeLegacy?.034:window.joltPowertrain.nativeRackSensitivity()));
     if(!p.$nativeBrakeLegacy&&speed>15&&p.$nativeRackCap!==false){
       // Limit wheel travel to the tire's useful slip range at high speed, not body yaw.
-      const ideal=Math.atan(2.6*9.81*(buggyRoad?1.05:1.65)/(speed*speed)),maxWheel=ideal+(p.$nativeV34?.21:hand>.1?.18:(buggyRoad?(stableBuggy?(winterDrive?(winterPowerDrift?.152:.105):.042):.055):.085)+(stableBuggy?.065:.12)*loose);
+      const ideal=Math.atan(2.6*9.81*(buggyRoad?1.05:1.65)/(speed*speed)),maxWheel=ideal+(p.$nativeV34?.21:hand>.1?.18:(buggyRoad?(stableBuggy?(winterDrive?(winterPowerDrift?.152:.105):dryDrive?(.068+.035*dryDriftFactor):.042):.055):.085)+(stableBuggy?(dryDrive?.085:.065):.12)*loose);
       const limited=Math.min(rack,maxWheel/cfg.$maxSteerRadians),fade=Math.min(1,Math.max(0,(speed-15)/10));
       rack+=(limited-rack)*fade;
       if(counterCommand&&steer*bodySlip<0){const recoverAngle=Math.min(cfg.$maxSteerRadians,ideal+.085+Math.abs(bodySlip)*1.1);rack=Math.max(rack,recoverAngle/cfg.$maxSteerRadians);}
@@ -55259,15 +55271,15 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
     // Brake-based ESC: it corrects a genuine loss of lateral grip by reducing
     // the speed of one outside front wheel. No direct moment on the chassis.
     let escWheel=-1,escNm=0;
-    if(!recoveryDrive&&!p.$nativeESCOff&&!lineLock&&hand<.1&&contacts>=3&&speed>7&&!(winterPowerDrift&&Math.abs(bodySlip)<.55)&&!(loose>.25&&p.$buggyLanding>(stableBuggy?21:0))){
+    if(!recoveryDrive&&!p.$nativeESCOff&&!lineLock&&hand<.1&&contacts>=3&&speed>7&&!((winterPowerDrift||dryPowerDrift)&&Math.abs(bodySlip)<(dryDrive?.40:.55))&&!(loose>.25&&p.$buggyLanding>(stableBuggy?21:0))){
       const slipAngle=Math.atan2(local.$GetX(),Math.max(3,Math.abs(forward))),yaw=p.$car.$GetAngularVelocity().$GetY();
-      const intentional=Math.abs(steer)>.27&&(winterDrive?throttle>.50:gas>.7)?1:0;
+      const intentional=Math.abs(steer)>.27&&(winterDrive||dryDrive?throttle>.46:gas>.7)?1:0;
       if(p.$nativeV34){const threshold=(intentional?15:7)*Math.PI/180,excess=Math.sign(slipAngle)*Math.max(0,Math.abs(slipAngle)-threshold),desiredYaw=-steer*Math.min(1.0,12/Math.max(9,speed)),error=excess*2.7-(yaw-desiredYaw)*.35;
         if(Math.abs(excess)>.012&&Math.sign(error)===Math.sign(excess)){escWheel=error>0?0:1;escNm=Math.min(2550,Math.abs(error)*3000)*window.joltPowertrain.nativeESC();if(gas>0)gas*=Math.max(.18,1-Math.abs(excess)*2.1*window.joltPowertrain.nativeESC());}
       }else{
         // Yaw error and body slip determine the outside-wheel intervention before a spin develops.
         const angle=steer*rack*cfg.$maxSteerRadians,limit=1.35*9.81/speed,desiredYaw=Math.max(-limit,Math.min(limit,-speed*Math.tan(angle)/2.60));
-        const excess=Math.sign(slipAngle)*Math.max(0,Math.abs(slipAngle)-(intentional?.17:.045)-(winterIceDrive?.18:winterDrive?.095:0)-loose*(stableBuggy?.16:.57));
+        const excess=Math.sign(slipAngle)*Math.max(0,Math.abs(slipAngle)-(intentional?.17:.045)-(winterIceDrive?.18:winterDrive?.095:dryDrive?.065+.065*dryDriftFactor:0)-loose*(stableBuggy?.16:.57));
         const overYaw=Math.sign(desiredYaw||yaw)*yaw>Math.abs(desiredYaw)+.065;
         const error=desiredYaw+excess*2.6-yaw;
         if((overYaw||Math.abs(excess)>.012)&&Math.abs(error)>.075&&(!intentional||Math.abs(excess)>.025)&&(loose<.20||Math.abs(excess)>(stableBuggy?.028:.07))){
@@ -55334,7 +55346,7 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
       }else p.$noDriveSeconds=0;
     }
     gas=l_DrivePhysics_buggyGearStep(p,forward,gas,contacts,Math.max(brake,hand),reverseRecovery);
-    p.$controller.$SetDriverInput(gas,steer*rack,lineLock?brake:combinedBrake,hand);p.$driveCommand={mode:p.$buggySportMode?"assisted":"native",assist:p.$buggySportMode?"wheel-only":undefined,request:throttle,gas,brake:lineLock?brake:combinedBrake,hand,steer:steer*rack,esc:escNm,recovery:p.$spinPulse||0,nativeTC:p.$nativeTC??1,crawlTC:p.$crawlTC??1,revTC:p.$revTraction??1,winterDrift:winterDriftFactor,rearGrip:winterRearScale,recoveryDrive};
+    p.$controller.$SetDriverInput(gas,steer*rack,lineLock?brake:combinedBrake,hand);p.$driveCommand={mode:p.$buggySportMode?"assisted":"native",assist:p.$buggySportMode?"wheel-only":undefined,request:throttle,gas,brake:lineLock?brake:combinedBrake,hand,steer:steer*rack,esc:escNm,recovery:p.$spinPulse||0,nativeTC:p.$nativeTC??1,crawlTC:p.$crawlTC??1,revTC:p.$revTraction??1,winterDrift:winterDriftFactor,rearGrip:rearScale,dryDrift:dryDriftFactor,dryRearGrip:dryRearScale,recoveryDrive};
     // Arcade stability assistance for the buggy, shared by Sport and Jolt.
     // Grounded only: bounded lateral force and yaw torque, never a velocity or pose overwrite.
     // Keep driver steering and the handbrake available, with extra damping for 1.2 s after touchdown.
@@ -55344,16 +55356,16 @@ l_DrivePhysics_nativeStep = (p,throttle,steer,hand,brake,boost,burnout) => {
       const len=Math.hypot(f.$x,f.$z),strength=Math.max(0,Math.min(1.3,window.joltPowertrain.nativeESC()));
       if(up.$y>.48&&len>.3&&strength>0){
         const rx=f.$z/len,rz=-f.$x/len,side=rx*v.$GetX()+rz*v.$GetZ(),ahead=(f.$x*v.$GetX()+f.$z*v.$GetZ())/len;
-        const landing=Math.min(1,(p.$landingStabilityTicks||0)/96),drift=1-.80*Math.min(1,(p.$intentionalDriftTicks||0)/36)*(winterDrive?1-clamp01((Math.abs(bodySlip)-.52)/.35):1);
+        const landing=Math.min(1,(p.$landingStabilityTicks||0)/96),drift=1-.80*Math.min(1,(p.$intentionalDriftTicks||0)/36)*(winterDrive?1-clamp01((Math.abs(bodySlip)-.52)/.35):dryDrive?(1-dryRecovery)*(1-landing):1);
         const gate=strength*drift*(recoveryDrive?.35:1)*(winterIceDrive?.18+.42*landing:winterDrive?(.52+.48*landing)*(1-.52*Math.abs(steer)*Math.max(0,throttle)):1)*Math.min(1,contacts/3)*Math.min(1,(speed-4)/5);
-        const slack=Math.max(.5,Math.abs(ahead)*((winterIceDrive?.22:winterDrive?.12:.075)+(winterDrive?.12:.065)*Math.abs(steer))*(1-.58*landing));
+        const slack=Math.max(.5,Math.abs(ahead)*((winterIceDrive?.22:winterDrive?.12:dryDrive?.095+.065*dryDriftFactor:.075)+(winterDrive?.12:dryDrive?.085+.07*dryDriftFactor:.065)*Math.abs(steer))*(1-.58*landing));
         const excessSide=Math.sign(side)*Math.max(0,Math.abs(side)-slack),mass=cfg.$massKg;
         const accel=Math.max(-9.5,Math.min(9.5,-excessSide*(2.5+3.0*landing)))*gate;
         if(Math.abs(accel)>.03){p.$nativeAssistTorque.$Set(rx*mass*accel,0,rz*mass*accel);p.$bodies.$AddForce(p.$car.$GetID(),p.$nativeAssistTorque,je_EActivation_Activate);}
         const slip=Math.atan2(side,Math.max(3,ahead)),yaw=p.$car.$GetAngularVelocity().$GetY();
-        const yawLimit=((winterDrive?1.15:1.03)-.25*loose)*9.81/Math.max(5,speed);
+        const yawLimit=((winterDrive?1.15:dryDrive?1.12:1.03)-.25*loose)*9.81/Math.max(5,speed);
         const demand=Math.max(-yawLimit,Math.min(yawLimit,-speed*Math.tan(steer*rack*cfg.$maxSteerRadians)/2.60));
-        const bias=Math.sign(slip)*Math.max(0,Math.abs(slip)-((winterIceDrive?.23:winterDrive?.14:.085)+(winterDrive?.14:.08)*Math.abs(steer))*(1-.55*landing))*1.3;
+        const bias=Math.sign(slip)*Math.max(0,Math.abs(slip)-((winterIceDrive?.23:winterDrive?.14:dryDrive?.12+.06*dryDriftFactor:.085)+(winterDrive?.14:dryDrive?.105:.08)*Math.abs(steer))*(1-.55*landing))*1.3;
         const target=Math.max(-1.15,Math.min(1.15,demand+bias)),error=target-yaw;
         const yawTorque=mass*Math.max(-9,Math.min(9,error*(6.0+5.0*landing)))*gate;
         if(Math.abs(error)>.035){p.$nativeAssistTorque.$Set(0,yawTorque,0);p.$bodies.$AddTorque(p.$car.$GetID(),p.$nativeAssistTorque,je_EActivation_Activate);}
@@ -56052,7 +56064,7 @@ l_DrivePhysics_reset = ($this, $x, $z, $y, $roll, $yaw, preserveRace=false) => {
       engine.SetCurrentRPM(engine.get_mMinRPM());tr.set_mMode(jolt.ETransmissionMode_Auto);tr.Set(1,0);$this.$sportGear=null;
       $this.$nativeTC=1;$this.$crawlTC=1;$this.$revTraction=1;$this.$crawlExcess=0;$this.$spinPulse=0;$this.$spinPulseCooldown=0;$this.$spinMismatch=0;
     }else if($this.$sportGear){const tr=jolt.wrapPointer($this.$controller.$GetTransmission().$native_address,jolt.VehicleTransmission);tr.set_mMode(jolt.ETransmissionMode_Auto);tr.Set(1,0);$this.$sportGear=null;}
-    $this.$buggyAirTicks=0;$this.$buggyLanding=0;$this.$landingStabilityTicks=0;$this.$intentionalDriftTicks=0;$this.$flightTicks=0;$this.$landingTicks=0;$this.$ferrariFlightTicks=0;$this.$ferrariLandingTicks=0;$this.$driftRecoveryTicks=0;$this.$weightVelocity=null;$this.$weightAccel=0;$this.$powerRecoveryTicks=0;
+    $this.$buggyAirTicks=0;$this.$buggyLanding=0;$this.$landingStabilityTicks=0;$this.$intentionalDriftTicks=0;$this.$dryDrift=0;$this.$dryDriftApplied=-1;$this.$dryRearApplied=-1;$this.$flightTicks=0;$this.$landingTicks=0;$this.$ferrariFlightTicks=0;$this.$ferrariLandingTicks=0;$this.$driftRecoveryTicks=0;$this.$weightVelocity=null;$this.$weightAccel=0;$this.$powerRecoveryTicks=0;
     $this.$airPitchArmed = 0;
     $this.$airRollArmed = 0;
     $this.$recoveryActive = 0;
@@ -64749,7 +64761,7 @@ $rt_stringPool(["Can\'t enter monitor from another thread synchronously", "Dispo
 "LowSurrogates", "PrivateUseArea", "CJKCompatibilityIdeographs", "AlphabeticPresentationForms", "ArabicPresentationForms-A", "VariationSelectors", "VerticalForms", "CombiningHalfMarks", "CJKCompatibilityForms", "SmallFormVariants", "ArabicPresentationForms-B", "HalfwidthandFullwidthForms", "all", "Specials", "Cn", "IsL", "Lu", "Ll", "Lt", "Lm", "Lo", "IsM", "Mn", "Me", "Mc", "N", "Nd", "Nl", "No", "IsZ", "Zs", "Zl", "Zp", "IsC", "Cc", "Cf", "Co", "Cs", "IsP", "Pd", "Ps", "Pe", "Pc", "Po", "IsS", "Sm", "Sc",
 "Sk", "So", "Pi", "Pf", "AheadFSet", "NonCapJointSet", "PosLookaheadJointSet", "NegLookaheadJointSet", "Capacity is negative: ", "object cannot be null.", "objects cannot be null.", "singletonList(...)", "elements", "charsetName is null", "Should never been thrown", "PosBehindJointSet", "Replacement preconditions do not hold", "Action must be non-null", "US-ASCII", "GL_EXT_texture_filter_anisotropic", "New data must have the same managed status as the old data", "decomposed char:", "NegBehindJointSet", "frame",
 "0", "glGetFloat not supported by WebGL backend", "glGetInteger not supported by WebGL backend", "GL error: ", "a_position", "a_texCoord", "a_normal", "a_color", "a_tangent", "a_binormal", "a_boneWeight", "<Quant>", "interface ", "class ", " is not subtype of ", "Should implement listener", "//", "WEB_SCRIPT_PATH", ".js", "JMultiplatform ", " is not set", "OnInit", "Failed to load javascript: ", "driveAudio", "camera", "fonts/hud.fnt", "font", "hud", "hudBackground", "environment", "JoltDriveLab", "Skybox could not load",
-"iterator(...)", "next(...)", "car/ferrari-body.g3dj", "fl", "fr", "rl", "rr", "car/ferrari-", ".g3dj", "Model fallback", "asphalt", "paint", "red curb", "tireEffects", "initialization failed", "init", "Loading Jolt Physics...", "tuningMenu", "chassis", "transform", "cabin", "hood", "trim", "wheels", "hubs", "treads", "batch", "DESERT ROSE 1.12", "Настройка  [O]", " км/ч", "Передача ", "    ", " об/мин", "Пробуксовка ~", " км/ч   Занос ", "BURNOUT / DONUT", "ПРОБУКСОВКА", "ДРИФТ", "W газ   S тормоз / назад   Space ручник   Shift нитро   C камера   R возврат",
+"iterator(...)", "next(...)", "car/ferrari-body.g3dj", "fl", "fr", "rl", "rr", "car/ferrari-", ".g3dj", "Model fallback", "asphalt", "paint", "red curb", "tireEffects", "initialization failed", "init", "Loading Jolt Physics...", "tuningMenu", "chassis", "transform", "cabin", "hood", "trim", "wheels", "hubs", "treads", "batch", "DESERT ROSE 1.13", "Настройка  [O]", " км/ч", "Передача ", "    ", " об/мин", "Пробуксовка ~", " км/ч   Занос ", "BURNOUT / DONUT", "ПРОБУКСОВКА", "ДРИФТ", "W газ   S тормоз / назад   Space ручник   Shift нитро   C камера   R возврат",
 "ВКЛ", "ВЫКЛ", "F трасса   H шоссе   P полигон   W+S + A/D пончики   T/Y/U тесты   M звук ", "Jolt native/WASM load failed", "part(...)", "config", "mtl", "GL_ARB_framebuffer_object", "GL_EXT_framebuffer_object", "com.badlogic.gdx.backends.lwjgl3.Lwjgl3GLES20", "texture width and height must be square when using mipmapping.", "AtomicFSet", "This buffer is not allocated in linear memory and does not wrap native JS buffer", "Binary", "b", "Directory", "touchDown", "touchUp", "touchDragged", "mouseMoved", "enter", "exit",
 "scrolled", "keyDown", "keyUp", "keyTyped", "none", "table", "cell", "actor", "/*", "\\t", "\\n", "\\r", "\\\\", "\\\"", "json", "javascript", "minimal", "^[a-zA-Z_$][a-zA-Z_$0-9]*$", "^[^\":,}/ ][^:]*$", "^[^\":,{\\[\\]/ ][^}\\],]*$", "UTF-8", "<MultiLine $>", "<this>", "asList(...)", "Loading asset: ", "Unsupported asset type ", "Loading script: ", "Script download failed: ", "autoShapeType must be true to use this method.", "Call end() before beginning a new shape batch.", "begin must be called first.", "autoShapeType must be enabled.",
 "Must call begin(ShapeType.", ").", ") or begin(ShapeType.", "You need to complete your cubemap data before using it", "CUSTOM", "Static", "Kinematic", "Dynamic", "a", "Mark(a=", ", b=", "step", "Step must be positive, was: ", "GLVersion", "OpenGL ES (\\d(\\.\\d){0,2})", "WebGL (\\d(\\.\\d){0,2})", "(\\d(\\.\\d){0,2})", "Invalid version string: ", "\\.", "libGDX GL", "Error parsing number: ", ", assuming: ", "PRELOAD_LOADING_ASSETS", "PRELOAD_ASSETS", "Index ", "preload.txt", "Step must be non-zero.", "Step must be greater than Int.MIN_VALUE to avoid overflow on negation.",
