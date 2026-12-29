@@ -42,10 +42,10 @@
    }
    return {step,reset,clear(){flakes.length=0;prev=null;},get count(){return flakes.length}};
  }
- let canvas,g,field=createField(),visible=false,lastReport=-1,frost=0,frostSprite=null,frostImage=null,frostFX=null,frostFXFailed=false,hits=[],hitClock=0,hitSeed=341285;
+ let canvas,g,field=createField(),visible=false,lastReport=-1,frost=0,frostSprite=null,frostImage=null,frostFX=null,hits=[],hitClock=0,hitSeed=341285;
  function init(){if(canvas||!root.document?.body)return Boolean(canvas);canvas=document.createElement('canvas');canvas.id='winter-weather';canvas.setAttribute('aria-hidden','true');canvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;display:none';document.body.append(canvas);g=canvas.getContext('2d',{alpha:true});return !!g;}
  function allowed(){const s=root.JoltLobby?.screen?.();return !root.document?.hidden&&(!s||s==='play'||s==='spectate');}
- function hide(){if(canvas)canvas.style.display='none';if(frostFX)frostFX.canvas.style.display='none';if(visible){visible=false;field.clear();hits=[];frost=0;hitClock=0;if(root.document)document.documentElement.dataset.joltWinterWeather='off';}}
+ function hide(){if(canvas)canvas.style.display='none';if(visible){visible=false;field.clear();hits=[];frost=0;hitClock=0;if(root.document)document.documentElement.dataset.joltWinterWeather='off';}}
  function sprite(warm){const c=document.createElement('canvas');c.width=c.height=64;const a=c.getContext('2d'),grad=a.createRadialGradient(32,32,1,32,32,31);grad.addColorStop(0,warm?'rgba(255,251,232,1)':'rgba(249,252,255,.97)');grad.addColorStop(.21,warm?'rgba(255,247,218,.95)':'rgba(245,250,255,.92)');grad.addColorStop(.48,warm?'rgba(255,240,206,.38)':'rgba(228,243,255,.38)');grad.addColorStop(1,'rgba(226,241,255,0)');a.fillStyle=grad;a.fillRect(0,0,64,64);return c;}
  // Fractal crystal texture, generated once. Edge coverage remains transparent
  // in the central driving view, with gradual opacity controlled by speed.
@@ -62,45 +62,29 @@
    for(let i=0;i<120;i++){const side=i%4,u=r(),x=side===0?0:side===1?W:u*W,y=side===2?0:side===3?H:u*H,angle=[0,Math.PI,Math.PI/2,-Math.PI/2][side]+(r()-.5)*.8;line(x,y,angle,9+r()*32,.30+r()*.65,1);}
    return c;
  }
- function createFrostShader(image){
-   const c=document.createElement('canvas'),gl=c.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false,preserveDrawingBuffer:false});
-   if(!gl?.createShader)return null;
-   const compile=(type,source)=>{const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
-   const vs=compile(gl.VERTEX_SHADER,'attribute vec2 a;varying vec2 uv;void main(){uv=a*.5+.5;gl_Position=vec4(a,0.,1.);}');
-   const fs=compile(gl.FRAGMENT_SHADER,`precision highp float;varying vec2 uv;uniform sampler2D u_frost;uniform float u_amount,u_time;
-   float hash(vec2 p){return fract(sin(dot(mod(p,2048.),vec2(127.1,311.7)))*43758.5453);}
-   float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.)),f.x),f.y);}
-   void main(){
-     vec2 q=(uv-.5)*vec2(2.12,2.18);
-     float n=noise(q*7.+vec2(u_time*.027,-u_time*.012));
-     float radius=length(q)+(n-.5)*.11;
-     float growth=smoothstep(1.02-.27*u_amount,1.22-.19*u_amount,radius);
-     float outer=1.-smoothstep(1.12,1.36,radius);
-     float edge=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));float feather=smoothstep(0.,.035,edge);
-     vec4 ice=texture2D(u_frost,uv);float fine=noise(uv*vec2(196.,118.));
-     vec3 cold=mix(vec3(.69,.82,.92),ice.rgb,.75);
-     float haze=outer*growth*feather*(.04+.10*n)*u_amount;
-     float veil=ice.a*growth*feather*(.18+.82*u_amount);
-     float a=clamp(veil*.92+haze*(.8+.2*fine),0.,.85);
-     gl_FragColor=vec4(cold,a);
-   }`);
-   const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);
-   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
-   const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
-   const tex=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-   const a=gl.getAttribLocation(program,'a'),amount=gl.getUniformLocation(program,'u_amount'),time=gl.getUniformLocation(program,'u_time'),sampler=gl.getUniformLocation(program,'u_frost');
-   c.id='winter-frost-shader';c.style.cssText='position:fixed;pointer-events:none;z-index:3;display:none';c.setAttribute('aria-hidden','true');document.body.append(c);
-   let lastAmount=-1,lastTime=-1;
-   return{canvas:c,render(w,h,value,t){
-     const left=canvas.style.left,top=canvas.style.top;c.style.left=left;c.style.top=top;c.style.width=w+'px';c.style.height=h+'px';c.style.display='block';
-     const dpr=Math.min(root.devicePixelRatio||1,Math.max(1,2048/Math.max(w,h))),W=Math.round(w*dpr),H=Math.round(h*dpr),resize=c.width!==W||c.height!==H;
-     if(!resize&&Math.abs(value-lastAmount)<.004&&t-lastTime<.18)return;
-     if(resize){c.width=W;c.height=H;}
-     gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(program);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
-     gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);gl.uniform1i(sampler,0);gl.uniform1f(amount,value);gl.uniform1f(time,t);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);lastAmount=value;lastTime=t;
+ // Compose the lens into a bounded-alpha 2D buffer, not a second transparent
+ // WebGL compositor surface. A driver must never interpret transparent RGB as
+ // additive light. The center is explicitly cut out even at maximum speed.
+ function createFrostLayer(image){
+   const c=document.createElement('canvas'),ctx=c.getContext('2d',{alpha:true});if(!ctx)return null;
+   let lastAmount=-1,lastW=0,lastH=0;
+   return {render(w,h,amount){
+     const scale=Math.min(root.devicePixelRatio||1,2048/Math.max(w,h)),W=Math.max(1,Math.round(w*scale)),H=Math.max(1,Math.round(h*scale));
+     amount=clamp(amount);if(W===lastW&&H===lastH&&Math.abs(amount-lastAmount)<.006)return c;
+     if(c.width!==W||c.height!==H){c.width=W;c.height=H;}
+     ctx.setTransform(1,0,0,1,0,0);ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;ctx.clearRect(0,0,W,H);
+     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+     ctx.globalAlpha=.70*amount;ctx.drawImage(image,0,0,W,H);
+     // Soft cold haze only across the lens perimeter, never over the road.
+     ctx.globalAlpha=.075*amount;ctx.fillStyle='#b7d6e8';ctx.fillRect(0,0,W,H);
+     ctx.globalAlpha=1;ctx.globalCompositeOperation='destination-in';
+     ctx.setTransform(W*.5,0,0,H*.5,W*.5,H*.5);
+     const r=ctx.createRadialGradient(0,0,0,0,0,1.42),inner=.82-.17*amount;
+     r.addColorStop(0,'rgba(0,0,0,0)');r.addColorStop(inner/1.42,'rgba(0,0,0,0)');
+     r.addColorStop((inner+.22)/1.42,'rgba(0,0,0,.78)');r.addColorStop(1.11/1.42,'rgba(0,0,0,1)');
+     r.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=r;ctx.fillRect(-1,-1,2,2);
+     ctx.setTransform(1,0,0,1,0,0);ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
+     lastW=W;lastH=H;lastAmount=amount;return c;
    }};
  }
  function renderLens(speed,dt,w,h,sprite){
@@ -110,10 +94,9 @@
    }
    const target=clamp((speed-35)/100),rate=target>frost?.65:.48;frost+=(target-frost)*(1-Math.exp(-dt*rate));
    if(frost>.004&&frostSprite){
-     if(!frostFX&&!frostFXFailed&&frostImage===frostSprite){try{frostFX=createFrostShader(frostSprite);if(!frostFX)frostFXFailed=true;}catch(e){frostFXFailed=true;console.warn('Winter lens shader fallback',e);}}
-     if(frostFX)frostFX.render(w,h,frost,(root.performance?.now?.()||0)/1000);
-     else{g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";g.globalAlpha=frost*.86;g.drawImage(frostSprite,0,0,w,h);}
-   }else if(frostFX)frostFX.canvas.style.display='none';
+     if(!frostFX)frostFX=createFrostLayer(frostSprite);
+     if(frostFX){const layer=frostFX.render(w,h,frost);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.drawImage(layer,0,0,w,h);}
+   }
    const rand=()=>((hitSeed=(Math.imul(hitSeed,1664525)+1013904223)|0)>>>0)/4294967296;
    hitClock+=dt*(.8+speed*.025);if(hitClock>1&&hits.length<16){hitClock%=1;const tall=rand()>.5,u=rand(),margin=.05+rand()*.16;
      hits.push({x:tall?(u<.5?margin:1-margin):rand(),y:tall?rand():(u<.5?margin:1-margin),size:11+rand()*19,life:1.2+rand()*2.2,max:3.4});}
@@ -155,7 +138,7 @@
    if(!coldSprite){coldSprite=sprite(false);litSprite=sprite(true)}
    const source=document.getElementById('canvas'),box=source?.getBoundingClientRect();const w=box?.width||root.innerWidth,h=box?.height||root.innerHeight;if(!w||!h)return;
    const tier=root.JoltWinterQuality?.level?.()||0,dpr=Math.min(tier===2?1.0:tier===1?1.25:1.6,root.devicePixelRatio||1);if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
-   canvas.style.inset='auto';canvas.style.left=(box?.left||0)+'px';canvas.style.top=(box?.top||0)+'px';canvas.style.width=w+'px';canvas.style.height=h+'px';canvas.style.display='block';visible=true;g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+   canvas.style.inset='auto';canvas.style.left=(box?.left||0)+'px';canvas.style.top=(box?.top||0)+'px';canvas.style.width=w+'px';canvas.style.height=h+'px';canvas.style.display='block';visible=true;g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.clearRect(0,0,canvas.width,canvas.height);g.setTransform(dpr,0,0,dpr,0,0);
    const terrain=state.terrain||root.JoltWinter?.height,surface=state.surface||root.JoltWinter?.surface,dt=state.dt||0,mask=carMask(m,body,w,h,mode);
    // Current game lights are normally always on. Honor an explicit per-frame
    // flag (and the current lamp telemetry) so future toggles are respected.
@@ -180,8 +163,8 @@
    // Frost is applied after HUD weather cut-outs. Its transparent irregular
    // edge cannot be chopped into rectangular strips at screen boundaries.
    renderLens(Math.max(0,Number(state.speed)||0),clamp(dt,0,.065),w,h,coldSprite);
-   const now=root.performance?.now?.()??Date.now();if(now-lastReport>240){lastReport=now;document.documentElement.dataset.joltWinterWeather=JSON.stringify({active:true,particles:flakes.length,drawn:draw,lit,crystals,quality:tier,frost:+frost.toFixed(3),lensFlakes:hits.length,lensShader:!!frostFX});}
+   const now=root.performance?.now?.()??Date.now();if(now-lastReport>240){lastReport=now;document.documentElement.dataset.joltWinterWeather=JSON.stringify({active:true,particles:flakes.length,drawn:draw,lit,crystals,quality:tier,frost:+frost.toFixed(3),lensFlakes:hits.length,lensShader:false,lensSafeComposite:!!frostFX});}
  }
  if(root.document){document.addEventListener('visibilitychange',()=>{if(document.hidden)hide()});if(typeof root.MutationObserver==='function'){const observer=new root.MutationObserver(()=>{if(!allowed())hide()});observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-jolt-lobby']});}}
- root.JoltWinterWeather={render,hide,project,lampAt,createField};
+ root.JoltWinterWeather={render,hide,project,lampAt,createField,createFrostLayer};
 })(typeof window==='undefined'?globalThis:window);
