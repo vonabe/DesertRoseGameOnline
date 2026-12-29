@@ -23,7 +23,37 @@ const spectator=document.createElement('aside');spectator.id='jolt-spectator';sp
 document.body.append(root,menu,online,spectator);document.body.classList.add('jolt-clean');
 const el=(tag,txt,cls)=>{let n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
 const btn=(txt,fn,cls)=>{let b=el('button',txt,cls);b.type='button';b.onclick=fn;return b};
-const options=(title,choices,key,disabled=false)=>{let l=el('label',title),s=el('select');s.setAttribute('aria-label',title);s.disabled=disabled;choices.forEach(([id,label])=>{let o=el('option',label);o.value=id;s.append(o)});s.value=String(config[key]);s.onchange=()=>{config=clean({...config,[key]:key==='bots'||key==='laps'?Number(s.value):s.value});save();if(key==='route'||key==='bots')render();if(mode==='online'&&isHost())syncRoom()};l.append(s);if(key==='route')l.className='wide';return l};
+const options=(title,choices,key,disabled=false)=>{let l=el('label',title),s=el('select');s.setAttribute('aria-label',title);s.disabled=disabled;choices.forEach(([id,label])=>{let o=el('option',label);o.value=id;s.append(o)});s.value=String(config[key]);s.onchange=()=>{config=clean({...config,[key]:key==='bots'||key==='laps'?Number(s.value):s.value});save();if(key==='route'||key==='car'||key==='bots')render();if(mode==='online'&&isHost())syncRoom()};l.append(s);if(key==='route')l.className='wide';return l};
+// Illustrated choices use the same canonical configuration and controls as the old selects.
+const routeArt={
+ track:{title:'Горное кольцо',meta:'2,1 км · асфальт',desc:'Серпантин, горные склоны и скоростные связки.'},
+ desert:{title:'Пустыня',meta:'30 км · рейд',desc:'Дюны, каньоны, песчаные дороги и длинный маршрут.'},
+ winter:{title:'Морозная долина',meta:'25,8 км · снег и лёд',desc:'Еловые леса, снежные трамплины и скользкие озёра.'},
+ highway:{title:'Шоссе',meta:'Свободная езда',desc:'Открытая дорога для проверки максимальной скорости.'},
+ yard:{title:'Полигон',meta:'Свободная езда',desc:'Пространство для манёвров и тестов управления.'}
+};
+const carArt={
+ buggy:{title:'Раллийный багги',meta:'Полный привод',desc:'Подвеска для бездорожья и снежных трасс.'},
+ ferrari:{title:'Ferrari 458',meta:'Спорткар',desc:'Низкая посадка и быстрые асфальтовые повороты.'}
+};
+function artUrl(id){return 'assets/ui/menu/'+id+'.webp?v=1.12'}
+function artImage(id,alt='',lazy=true){const img=el('img');img.src=artUrl(id);img.alt=alt;img.decoding='async';if(lazy)img.loading='lazy';img.draggable=false;return img}
+function visualPicker(title,choices,key,disabled=false,readonly=false){
+ const group=el('section',undefined,'visual-picker wide '+(key==='car'?'car-picker':'map-picker'));group.setAttribute('aria-label',title);
+ const data=key==='car'?carArt:routeArt,cur=config[key],selectedData=data[cur];
+ const head=el('div',undefined,'picker-head');head.append(el('h3',title),el('span',readonly?'Выбрано организатором':'Выбрано: '+selectedData.title,'picker-selection'));group.append(head);
+ if(key==='route'||readonly){const hero=el('div',undefined,'selected-preview');hero.append(artImage(cur,'',false));const caption=el('div',undefined,'preview-caption');caption.append(el('span',selectedData.meta,'eyebrow'),el('strong',selectedData.title),el('p',selectedData.desc));hero.append(caption);group.append(hero)}
+ if(readonly)return group;
+ const fallback=options(title,choices,key,disabled);fallback.hidden=true;fallback.className='native-picker';group.append(fallback);const select=fallback.querySelector('select');
+ const grid=el('div',undefined,'art-grid '+(key==='car'?'car-grid':'map-grid'));group.append(grid);
+ for(const [id] of choices){const d=data[id],card=btn('',()=>{if(disabled||id===config[key])return;select.value=id;select.dispatchEvent(new Event('change'));root.querySelector('[data-picker="'+key+'"][data-value="'+id+'"]')?.focus({preventScroll:true});},'art-card');
+  card.dataset.picker=key;card.dataset.value=id;card.disabled=disabled;card.setAttribute('aria-label',d.title+' · '+d.meta);card.setAttribute('aria-pressed',String(cur===id));card.classList.toggle('selected',cur===id);
+  const pic=el('div',undefined,'art-picture');pic.append(artImage(id));if(cur===id)pic.append(el('span','✓','selected-mark'));const body=el('div',undefined,'art-label');body.append(el('strong',d.title),el('small',d.meta));card.append(pic,body);grid.append(card);
+ }
+ return group;
+}
+function roomRefreshLabel(){const t=window.JoltSignal?.state()?.roomsUpdatedAt;return t?'Обновлено '+new Date(t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · каждые 3 сек':'Автообновление каждые 3 сек'}
+function updateRoomRefresh(){const node=root.querySelector('#jolt-room-refreshed');if(node)node.textContent=roomRefreshLabel()}
 const previousWatch=btn('◀',()=>cycleSpectator(-1),'spectate-arrow');previousWatch.setAttribute('aria-label','Предыдущий игрок');
 const watchCaption=el('div',undefined,'spectate-caption'),watchTitle=el('strong','Наблюдение'),watchName=el('span','Ожидаем игроков…');watchCaption.append(watchTitle,watchName);
 const nextWatch=btn('▶',()=>cycleSpectator(1),'spectate-arrow');nextWatch.setAttribute('aria-label','Следующий игрок');
@@ -88,7 +118,7 @@ function prepareStatus(){
  const start=root.querySelector('#jolt-prepared-start');if(start)start.disabled=!allLoaded();
 }
 function setScreen(s){
- restoreSettings();screen=s;selected=0;navPrev=0;root.hidden=s==='play'||s==='spectate';menu.hidden=s!=='play';spectator.hidden=s!=='spectate';document.body.classList.toggle('jolt-spectate',s==='spectate');document.body.classList.toggle('jolt-online',mode==='online'&&active);document.body.classList.toggle('jolt-settings',s==='settings');document.documentElement.dataset.joltLobby=JSON.stringify({screen,mode,phase,config});online.hidden=!(mode==='online'&&active);showAudio(s!=='play'&&s!=='spectate');
+ restoreSettings();screen=s;selected=0;navPrev=0;root.dataset.screen=s;root.hidden=s==='play'||s==='spectate';menu.hidden=s!=='play';spectator.hidden=s!=='spectate';document.body.classList.toggle('jolt-spectate',s==='spectate');document.body.classList.toggle('jolt-online',mode==='online'&&active);document.body.classList.toggle('jolt-settings',s==='settings');document.documentElement.dataset.joltLobby=JSON.stringify({screen,mode,phase,config});online.hidden=!(mode==='online'&&active);showAudio(s!=='play'&&s!=='spectate');
  window.JoltFrameScheduler?.kick();if(s==='play'||s==='spectate'){if(s==='spectate')refreshSpectatorUI();document.querySelector('#canvas')?.focus()}else render();
 }
 function goHome(){actionEpoch++;launching=false;busy=false;mode='solo';resetRound();window.JoltSignal?.close();net()?.close();notice='';setScreen('home')}
@@ -147,10 +177,10 @@ function networkBox(box){
    const enter=()=>run(async()=>{if(username.trim().length<2)throw Error('Введи имя от 2 символов');const generation=actionEpoch;await sig.login(username.trim());if(generation!==actionEpoch)return;try{localStorage.setItem('jolt-player-name',username.trim())}catch{};notice='Выбери комнату';setScreen('connect')});
    f.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();enter()}});box.append(f);actions(box).append(disableWhileBusy(btn('Назад',goHome)),disableWhileBusy(btn('Продолжить',enter,'primary')));
  }else if(!room){
-   const head=el('div',undefined,'room-list-head');const caption=el('div');caption.append(el('h2','Открытые комнаты'),el('p','Ты: '+st.user.name));head.append(caption,disableWhileBusy(btn('Создать комнату',()=>run(async()=>{const generation=actionEpoch;await sig.create(config);if(generation!==actionEpoch)return;notice='Комната открыта. Другие игроки могут войти.';setScreen('room')}),'primary')));box.append(head);
+   const head=el('div',undefined,'room-list-head');const caption=el('div');caption.append(el('h2','Открытые комнаты'),el('p','Ты: '+st.user.name));const sync=el('span',roomRefreshLabel(),'room-sync');sync.id='jolt-room-refreshed';sync.setAttribute('role','status');caption.append(sync);head.append(caption,disableWhileBusy(btn('Создать комнату',()=>run(async()=>{const generation=actionEpoch;await sig.create(config);if(generation!==actionEpoch)return;notice='Комната открыта. Другие игроки могут войти.';setScreen('room')}),'primary')));box.append(head);
    const list=el('div',undefined,'room-list');
    if(!st.rooms.length){const empty=el('div',undefined,'empty');empty.append(el('strong','Пока нет открытых комнат'),el('p','Создай свою комнату — можно сразу поехать с ботами.'));list.append(empty);}
-   for(const r of st.rooms){const item=el('div',undefined,'room-entry');let info=el('div');info.append(el('strong',r.name),el('span',routeName(r.config.route)+' · '+r.count+'/'+r.capacity+' игроков','small'));let join=btn(r.running?'Заезд идёт':r.count>=r.capacity?'Заполнена':'Войти',()=>run(async()=>{const generation=actionEpoch,chosen=await sig.join(r.id);if(generation!==actionEpoch)return;config=clean(chosen.config);notice='Подключение к организатору…';setScreen('room')}),'secondary');join.disabled=busy||r.running||r.count>=r.capacity;item.append(info,join);list.append(item)}
+   for(const r of st.rooms){const item=el('div',undefined,'room-entry');let info=el('div');info.append(el('strong',r.name),el('span',routeName(r.config.route)+' · '+r.count+'/'+r.capacity+' игроков','small'));let join=btn(r.running?'Заезд идёт':r.count>=r.capacity?'Заполнена':'Войти',()=>run(async()=>{const generation=actionEpoch,chosen=await sig.join(r.id);if(generation!==actionEpoch)return;config=clean(chosen.config);notice='Подключение к организатору…';setScreen('room')}),'secondary');join.disabled=busy||r.running||r.count>=r.capacity;join.dataset.roomId=r.id;const map=routeArt[r.config?.route]?r.config.route:'desert';const thumb=artImage(map,'');thumb.className='room-thumb';item.append(thumb,info,join);list.append(item)}
    box.append(list);actions(box).append(disableWhileBusy(btn('Назад',goHome)),disableWhileBusy(btn('Обновить список',()=>run(async()=>{await sig.refresh();notice='Список обновлён'}))));
  }else{
    const count=st.host?1+status().connectedCount:status().connectedCount?room.members.length:1;
@@ -170,13 +200,13 @@ function displayRows(box){
 }
 function formatTime(v){const t=Math.max(0,Number(v)||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+'.'+Math.floor((t%1)*10)}
 function render(){
- restoreSettings();root.replaceChildren();let wrap=el('div',undefined,'shell');root.append(wrap);
- let brand=el('div',undefined,'brand');brand.append(el('span','DESERT ROSE · DRIVE LAB'),el('small','RACING / 1.11'));wrap.append(brand);
+ document.documentElement.dataset.joltLobby=JSON.stringify({screen,mode,phase,config});restoreSettings();root.replaceChildren();let wrap=el('div',undefined,'shell');root.append(wrap);
+ let brand=el('div',undefined,'brand');const logo=el('span',undefined,'brand-logo');logo.append(el('i','','brand-icon'),el('b','DESERT ROSE'),el('small','DRIVE LAB'));brand.append(logo,el('small','RACING / 1.12','build-label'));wrap.append(brand);
  if(screen==='home'){
-   wrap.append(el('h1','Выбери режим'),el('p','Свободная дорога. Твоя машина. Твои правила.'));
+   wrap.classList.add('home-shell');const intro=el('div',undefined,'home-intro');intro.append(el('div','RALLY  /  OPEN ROAD  /  ONLINE','eyebrow'));const heading=el('h1',undefined,'home-title');heading.append(el('span','DESERT'),el('span','ROSE','title-hot'));intro.append(heading,el('p','Свободная дорога. Твоя машина. Твои правила.'));wrap.append(intro);
    const choices=el('div',undefined,'choices');
-   for(const [id,title,sub,tag] of [['solo','Одиночная игра','Свободная езда или гонка против ботов.','ОФЛАЙН'],['online','Сетевая игра','Создай комнату или подключись к другу.','ОНЛАЙН']]){let b=btn('',()=>openRoom(id),'mode');b.append(el('span',tag,'tag'),el('strong',title),el('span',sub));choices.append(b)}
-   wrap.append(choices);actions(wrap).append(btn('Управление и звук',setSettings,'quiet'));return;
+   for(const [id,title,sub,tag] of [['solo','Одиночная игра','Свободная езда или гонка против ботов.','ОФЛАЙН'],['online','Сетевая игра','Создай комнату или подключись к другу.','ОНЛАЙН']]){let b=btn('',()=>openRoom(id),'mode mode-'+id);b.append(el('span',tag,'tag'),el('strong',title),el('span',sub));choices.append(b)}
+   wrap.append(choices);const foot=actions(wrap);foot.classList.add('home-footer');foot.append(btn('⚙  Управление и звук',setSettings,'quiet'),el('span','5 ЛОКАЦИЙ  ·  2 АВТОМОБИЛЯ','home-meta'));return;
  }
  if(screen==='connect'){
    wrap.append(el('h1','Сетевая игра'),el('p','Вход по имени, без кодов и паролей.'));
@@ -214,10 +244,10 @@ function render(){
  }
  wrap.append(el('h1',mode==='solo'?'Одиночная игра':'Сетевая комната'),el('p',mode==='solo'?'Настрой заезд перед стартом.':isHost()?'Выбери условия заезда. Можно стартовать и одному.':'Следующий заезд запустит организатор.'));
  const room=el('div',undefined,'room'),left=el('div',undefined,'panel'),right=el('div',undefined,'panel');room.append(left,right);wrap.append(room);
- left.append(el('h2','Настройки заезда'));
+ left.append(el('h2','Настройки заезда'));left.classList.add('race-configuration');right.classList.add('room-sidebar');
  const editable=mode==='solo'||isHost(),f=el('div',undefined,'form');
- if(editable)f.append(options('Карта',routes,'route',busy||launching),options('Автомобиль',cars,'car',busy||launching),options('Физика',phy,'physics',busy||launching),options('Соперники (боты)',Array.from({length:8},(_,i)=>[String(i),i?String(i):'0 · без ботов']),'bots',busy||launching||!isRace()),options('Сложность',levels,'difficulty',busy||launching||!isRace()||!config.bots),options('Количество кругов',Array.from({length:10},(_,i)=>[String(i+1),String(i+1)]),'laps',busy||launching||!hasLaps()));
- else for(const [title,value] of [['Карта',routeName(config.route)],['Автомобиль',nameFrom(cars,config.car)],['Физика',nameFrom(phy,config.physics)],['Боты',isRace()?String(config.bots):'—'],['Сложность',nameFrom(levels,config.difficulty)],['Количество кругов',hasLaps()?String(config.laps):'—']]){const field=el('div',undefined,'readonly');field.append(el('span',title),el('strong',value));f.append(field)}
+ if(editable)f.append(visualPicker('Карта',routes,'route',busy||launching),visualPicker('Автомобиль',cars,'car',busy||launching),options('Физика',phy,'physics',busy||launching),options('Соперники (боты)',Array.from({length:8},(_,i)=>[String(i),i?String(i):'0 · без ботов']),'bots',busy||launching||!isRace()),options('Сложность',levels,'difficulty',busy||launching||!isRace()||!config.bots),options('Количество кругов',Array.from({length:10},(_,i)=>[String(i+1),String(i+1)]),'laps',busy||launching||!hasLaps()));
+ else {f.append(visualPicker('Карта',routes,'route',true,true),visualPicker('Автомобиль',cars,'car',true,true));for(const [title,value] of [['Физика',nameFrom(phy,config.physics)],['Боты',isRace()?String(config.bots):'—'],['Сложность',nameFrom(levels,config.difficulty)],['Количество кругов',hasLaps()?String(config.laps):'—']]){const field=el('div',undefined,'readonly');field.append(el('span',title),el('strong',value));f.append(field)}}
  left.append(f);
  const a=actions(left);
  if(editable){let start=btn(mode==='online'?'Подготовить заезд':isRace()?'Начать заезд':'Начать свободную езду',()=>mode==='online'?hostLaunch():launch(config,'solo-'+Date.now()),'primary');start.id='jolt-room-start';start.disabled=!canStart();a.append(start)}
@@ -345,8 +375,9 @@ function tickPose(pose,progress,finishTime,bots){
 function gamepad(edges,nav){
  if(screen==='spectate'){if(edges[9]||edges[1])toggle();else if(edges[14])cycleSpectator(-1);else if(edges[15])cycleSpectator(1);return}
  if(screen==='play'){if(edges[9])toggle();return}if(edges[9]||edges[1]){toggle();return}
- let list=[...root.querySelectorAll('button:not(:disabled),select:not(:disabled),textarea:not([readonly]),input:not(:disabled):not([type=file])')].filter(e=>e.getAttribute('type')!=='hidden');let n=nav>.55?1:nav<-.55?-1:0;let move=edges[12]?-1:edges[13]?1:n&&n!==navPrev?n:0;navPrev=n;if(move&&list.length){selected=(selected+move+list.length)%list.length;list[selected].focus()}if(!list.length)return;
+ let list=[...root.querySelectorAll('button:not(:disabled),select:not(:disabled),textarea:not([readonly]),input:not(:disabled):not([type=file])')].filter(e=>e.getAttribute('type')!=='hidden'&&!e.closest('[hidden]'));let n=nav>.55?1:nav<-.55?-1:0;let move=edges[12]?-1:edges[13]?1:n&&n!==navPrev?n:0;navPrev=n;if(move&&list.length){selected=(selected+move+list.length)%list.length;list[selected].focus()}if(!list.length)return;
  const e=list[selected%list.length],horizontal=edges[14]?-1:edges[15]?1:0;
+ if(e.classList.contains('art-card')&&horizontal){const cards=list.filter(x=>x.dataset.picker===e.dataset.picker),i=cards.indexOf(e),next=cards[(i+horizontal+cards.length)%cards.length];if(next){selected=list.indexOf(next);next.focus();}return;}
  if(e.tagName==='SELECT'&&(horizontal||edges[0])){e.selectedIndex=(e.selectedIndex+(horizontal||1)+e.options.length)%e.options.length;e.dispatchEvent(new Event('change'));return}
  if(e.type==='range'&&horizontal){e.value=Math.max(+e.min,Math.min(+e.max,+e.value+horizontal*(+e.step||1)*5));e.dispatchEvent(new Event('input',{bubbles:true}));return}
  if(edges[0]){if(e.tagName==='BUTTON')e.click();else e.focus()}
@@ -374,7 +405,8 @@ net()?.on('status',state=>{
  if(mode==='online'&&active&&isHost())removeDepartedPeers();
  if(phase==='prepare'){if(mode==='online'&&n===0&&localReady&&!isHost()){notice='Связь потеряна. Вернись в список комнат.';prepareStatus()}else tryGo();}
 });
-window.JoltSignal?.on('rooms',()=>{if(mode==='online'&&screen==='connect'&&window.JoltSignal.state().user&&!busy)render()});
+window.JoltSignal?.on('rooms',()=>{if(mode==='online'&&screen==='connect'&&window.JoltSignal.state().user&&!window.JoltSignal.state().room&&!busy){const focused=document.activeElement?.dataset?.roomId,scroll=root.scrollTop;render();root.scrollTop=scroll;if(focused)Array.from(root.querySelectorAll('[data-room-id]')).find(x=>x.dataset.roomId===focused)?.focus({preventScroll:true});}});
+window.JoltSignal?.on('roomsRefresh',updateRoomRefresh);
 window.JoltSignal?.on('room',r=>{if(mode!=='online')return;if(!window.JoltSignal.state().host&&phase==='idle'&&hostVersion!==ROOM_PROTOCOL)config=clean({...r.config,laps:config.laps});if((screen==='room'||screen==='connect')&&!busy)render()});
 window.JoltSignal?.on('roster',()=>{if(mode==='online'&&screen==='room'&&!busy)render();else if(screen==='prepare')prepareStatus()});
 window.JoltSignal?.on('status',st=>{if(mode==='online'&&(screen==='room'||screen==='connect')){setStatus(st.notice);if(!st.user&&screen==='connect'&&!busy)render()}});
